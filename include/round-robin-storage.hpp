@@ -17,7 +17,7 @@ class RoundRobinStorage : public LeveledStorage<TFlashDriver> {
 public:
     Status write(const uint8_t* data, size_t size) {
         if (size == 0 || size > this->maxDataSize) {
-            return Status::InvalidArgument;
+            return Status::DataSizeOutOfBounds;
         }
 
         uint32_t target = selectSector();

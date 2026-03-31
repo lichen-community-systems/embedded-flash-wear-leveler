@@ -18,8 +18,8 @@
  * @param length Number of bytes to process
  * @return CRC32 checksum
  */
-inline uint32_t calculateCRC32(const void* data, size_t length) {
-    const uint8_t* bytes = static_cast<const uint8_t*>(data);
+inline uint32_t calculateCRC32(const uint8_t* data, size_t length) {
+    const uint8_t* bytes = data;
     uint32_t crc = 0xFFFFFFFF;
 
     for (size_t i = 0; i < length; i++) {
@@ -82,10 +82,13 @@ public:
 
     Status readHeader(size_t sectorIdx, SectorHeader* header) const {
         size_t address = sectorToAddress(sectorIdx);
-        Status status = driver->read(address, header, sizeof(SectorHeader));
+        Status status = driver->read(address, (uint8_t*) header,
+            sizeof(SectorHeader));
+
         if (status != Status::Success) {
             return status;
         }
+
         return Status::Success;
     }
 
@@ -94,8 +97,8 @@ public:
         size_t addr = sectorToAddress(sectorIdx);
 
         // First page: header + start of data
-        uint8_t page[pageSize];
-        memcpy(page, &header, headerSize);
+        uint8_t pageBuffer[pageSize];
+        memcpy(pageBuffer, &header, headerSize);
 
         size_t dataOffset = 0;
         size_t firstChunk = pageSize - headerSize;
@@ -103,13 +106,13 @@ public:
             firstChunk = dataSize;
         }
 
-        memcpy(page + headerSize, data, firstChunk);
+        memcpy(pageBuffer + headerSize, data, firstChunk);
         size_t padLen = pageSize - headerSize - firstChunk;
         if (padLen > 0) {
-            memset(page + headerSize + firstChunk, 0xFF, padLen);
+            memset(pageBuffer + headerSize + firstChunk, 0xFF, padLen);
         }
 
-        Status status = driver->write(addr, page, pageSize);
+        Status status = driver->write(addr, pageBuffer, pageSize);
         if (status != Status::Success) {
             return status;
         }
@@ -128,13 +131,13 @@ public:
                 }
                 dataOffset += pageSize;
             } else {
-                memcpy(page, data + dataOffset, remaining);
-                memset(page + remaining, 0xFF, pageSize - remaining);
-                status = driver->write(writeAddr, page, pageSize);
+                memcpy(pageBuffer, data + dataOffset, remaining);
+                memset(pageBuffer + remaining, 0xFF, pageSize - remaining);
+                status = driver->write(writeAddr, pageBuffer, pageSize);
                 if (status != Status::Success) {
                     return status;
                 }
-                dataOffset = remaining;
+                dataOffset += remaining;
             }
         }
 
@@ -143,19 +146,30 @@ public:
 
     Status eraseSectorWithCount(size_t sectorIdx, SectorHeader* outHeader) {
         SectorHeader oldHeader;
-        readHeader(sectorIdx, &oldHeader);
-
+        // If the read fails, oldHeader is uninitialised;
+        // treat the sector as if it were fresh rather than
+        // operating on garbage data.
         uint16_t newEraseCount;
-        if (oldHeader.isEmpty()) {
+
+        Status status = readHeader(sectorIdx, &oldHeader);
+        if (status != Status::Success) {
+            newEraseCount = 1;
+        } else if (oldHeader.isEmpty()) {
             newEraseCount = 1;
         } else if (oldHeader.isValid(maxDataSize)) {
-            newEraseCount = oldHeader.eraseCount + 1;
+            // Saturate rather than wrap.
+            // A count of 0xFFFF means maximally worn.
+            // Wrapping back to 0 would cause this sector to be aggressively
+            // re-selected by EraseCountingStorage as if it were fresh, so we just avoid wrapping
+            // and fall back to tie-breaking for selection.
+            bool isSaturated = (oldHeader.eraseCount == 0xFFFF);
+            newEraseCount = isSaturated ? 0xFFFF : oldHeader.eraseCount + 1;
         } else {
             newEraseCount = 1;
         }
 
         size_t addr = sectorToAddress(sectorIdx);
-        Status status = driver->eraseSector(addr);
+        status = driver->eraseSector(addr);
         if (status != Status::Success) {
             return status;
         }
@@ -219,7 +233,15 @@ public:
             SectorHeader header;
             if (this->readHeader(i, &header) == Status::Success) {
                 if (header.isValid(this->maxDataSize)) {
-                    if (!found || header.sequenceNum > highestSeq) {
+                    // Use subtraction-based comparison to handle
+                    // wraparound:
+                    // (int32_t) (a - b) > 0 correctly identifies
+                    // a as newer than b, even when the sequence number
+                    // has wrapped past 0xFFFFFFFF,
+                    // assuming fewer than 2^31 writes separate the
+                    // two values.
+                    bool isNewer = (int32_t) (header.sequenceNum - highestSeq) > 0;
+                    if (!found || isNewer) {
                         this->state.activeSector = i;
                         highestSeq = header.sequenceNum;
                         found = true;
@@ -251,7 +273,7 @@ public:
         }
 
         newHeader.magic = SECTOR_MAGIC;
-        newHeader.dataLength = static_cast<uint16_t>(size);
+        newHeader.dataLength = (uint16_t) size;
         newHeader.sequenceNum = this->state.currentSequence + 1;
         newHeader.checksum = calculateCRC32(data, size);
 

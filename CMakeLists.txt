@@ -14,16 +14,16 @@ target_include_directories(flash-wear-leveler INTERFACE
 )
 
 # Example executable
-add_executable(example_simulation
-    examples/example_usage.cpp
+add_executable(storage-examples
+    examples/storage-examples.cpp
 )
 
-target_include_directories(example_simulation PRIVATE
+target_include_directories(storage-examples PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/examples
-    ${CMAKE_CURRENT_SOURCE_DIR}/drivers
+    ${CMAKE_CURRENT_SOURCE_DIR}/drivers/mock
 )
 
-target_link_libraries(example_simulation PRIVATE flash-wear-leveler)
+target_link_libraries(storage-examples PRIVATE flash-wear-leveler)
 
 # Tests
 enable_testing()
@@ -38,7 +38,7 @@ add_executable(test_flash-wear-leveler
 
 target_include_directories(test_flash-wear-leveler PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/examples
-    ${CMAKE_CURRENT_SOURCE_DIR}/drivers
+    ${CMAKE_CURRENT_SOURCE_DIR}/drivers/mock
 )
 
 target_link_libraries(test_flash-wear-leveler PRIVATE flash-wear-leveler unity)

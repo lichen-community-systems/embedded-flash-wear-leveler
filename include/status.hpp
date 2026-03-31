@@ -9,6 +9,7 @@ enum class Status {
     InvalidHeader,
     ChecksumMismatch,
     NoData,
+    DataSizeOutOfBounds,
     DriverNotSpecified,
     RegionTooSmall,
     PageSizeTooSmall,

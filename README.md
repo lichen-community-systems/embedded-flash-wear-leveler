@@ -51,7 +51,7 @@ calibrationStorage.read(buffer, sizeof(buffer), &bytesRead);
 
 This strategy writes data consecutively across configured sectors. Each write targets the next sector in sequence, keeping erase counts balanced.
 
-### 3. Erase-Counting Leveler
+### 2. Erase-Counting Leveler
 
 For UI state, logs, or any data that changes often:
 
@@ -92,9 +92,9 @@ struct MyFlashDriver {
         .totalSize  = 16777216  // 16MB
     };
 
-    Status read(size_t address, void* data, size_t size);
-    Status write(size_t address, const void* data, size_t size);
-    Status eraseSector(size_t sector_address);
+    Status read(size_t address, uint8_t* data, size_t size);
+    Status write(size_t address, const uint8_t* data, size_t size);
+    Status eraseSector(size_t address);
 };
 ```
 
@@ -152,16 +152,14 @@ struct LevelingState {
 
 Each sector contains a 16-byte header followed by data:
 
-```
-| Header (16B)    | Data Area (4080 bytes max) |
-|-----------------|----------------------------|
-| magic (4B)      | Your data                  |
-| eraseCount (2B) |                            |
-| dataLength (2B) |                            |
-| sequenceNum (4B)|                            |
-| checksum (4B)   |                            |
-```
-
+| Offset | Size | Field |
+|--------|------|-------|
+| 0-3    | 4B   | magic |
+| 4-5    | 2B   | eraseCount |
+| 6-7    | 2B   | dataLength |
+| 8-11   | 4B   | sequenceNum |
+| 12-15  | 4B   | checksum |
+| 16+    | var  | Your data (up to sectorSize - 16) |
 
 ## Limitations
 

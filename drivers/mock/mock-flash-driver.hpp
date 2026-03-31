@@ -16,6 +16,7 @@ struct MockFlashDriver {
     };
 
     uint8_t buffer[TotalSize];
+    int readErrorsToInject = 0;
 
     void init() {
         format();
@@ -25,9 +26,20 @@ struct MockFlashDriver {
         return address + size <= Geometry.totalSize;
     }
 
-    Status read(size_t address, void* data, size_t size) {
+    void injectReadError(int count = 1) {
+        readErrorsToInject = count;
+    }
+
+
+    Status read(size_t address, uint8_t* data, size_t size) {
         if (!isWithinMemoryBounds(address, size)) {
             return Status::OutOfBounds;
+        }
+
+        if (readErrorsToInject > 0) {
+            readErrorsToInject--;
+
+            return Status::ReadError;
         }
 
         std::memcpy(data, buffer + address, size);
@@ -35,7 +47,7 @@ struct MockFlashDriver {
         return Status::Success;
     }
 
-    Status write(size_t address, const void* data, size_t size) {
+    Status write(size_t address, const uint8_t* data, size_t size) {
         if (!isWithinMemoryBounds(address, size)) {
             return Status::OutOfBounds;
         }
@@ -48,9 +60,8 @@ struct MockFlashDriver {
         }
 
         // Flash can only program 1s to 0s
-        const uint8_t* src = static_cast<const uint8_t*>(data);
         for (size_t i = 0; i < size; i++) {
-            buffer[address + i] &= src[i];
+            buffer[address + i] &= data[i];
         }
 
         return Status::Success;

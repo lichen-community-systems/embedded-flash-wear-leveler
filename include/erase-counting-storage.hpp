@@ -18,7 +18,7 @@ class EraseCountingStorage : public LeveledStorage<TFlashDriver> {
 public:
     Status write(const uint8_t* data, size_t size) {
         if (size == 0 || size > this->maxDataSize) {
-            return Status::InvalidArgument;
+            return Status::DataSizeOutOfBounds;
         }
 
         uint32_t target = selectSector();
@@ -31,13 +31,26 @@ public:
     }
 
     uint32_t selectSector() const {
-        uint32_t best = this->partition.region.startSector;
+        uint32_t startSector = this->partition.region.startSector;
+        uint32_t numSectors = this->partition.region.numSectors;
+        uint32_t endSector = startSector + numSectors;
+
+        uint32_t best = startSector;
         uint16_t lowestErase = 0xFFFF;
         uint32_t oldestSeq = 0xFFFFFFFF;
         bool first = true;
 
-        for (uint32_t i = this->partition.region.startSector;
-             i < this->partition.region.startSector + this->partition.region.numSectors; i++) {
+        for (uint32_t i = startSector; i < endSector; i++) {
+            // Skip the active sector because erasing it
+            // before the new write succeeds would destroy
+            // the only valid copy of the data.
+            // However, this means that the first write to an
+            // empty partition always goes to the second sector,
+            // not the first.
+            if (i == this->state.activeSector) {
+                continue;
+            }
+
             SectorHeader header;
 
             if (this->readHeader(i, &header) == Status::Success) {

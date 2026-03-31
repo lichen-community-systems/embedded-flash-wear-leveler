@@ -1,7 +1,6 @@
 #include "round-robin-storage.hpp"
 #include "erase-counting-storage.hpp"
-#include "drivers.hpp"
-#include "mock/mock-flash-driver.hpp"
+#include "mock-flash-driver.hpp"
 #include <cstring>
 
 // Unity requires these even if empty
@@ -119,7 +118,7 @@ void test_cold_data_too_large(void) {
 
     uint8_t largeData[5000] = {0};
     status = cold.write(largeData, sizeof(largeData));
-    TEST_ASSERT_TRUE(status == Status::InvalidArgument);
+    TEST_ASSERT_TRUE(status == Status::DataSizeOutOfBounds);
 }
 
 void test_cold_empty_flash_read_fails(void) {
@@ -348,7 +347,7 @@ void test_hot_data_too_large(void) {
 
     uint8_t largeData[5000] = {0};
     status = hot.write(largeData, sizeof(largeData));
-    TEST_ASSERT_TRUE(status == Status::InvalidArgument);
+    TEST_ASSERT_TRUE(status == Status::DataSizeOutOfBounds);
 }
 
 void test_cold_round_robin_multiple_sectors(void) {
@@ -377,10 +376,166 @@ void test_cold_round_robin_multiple_sectors(void) {
     }
 }
 
+void test_write_data_spanning_multiple_pages(void) {
+    // Data size is 300 bytes, larger than one page.
+    // The first page holds 240 bytes of data,
+    // which leaves a 60-byte remainder.
+    TestFlashDriver driver;
+    driver.init();
+    RoundRobinTestStorage cold;
+    auto p = Partition::forRegion<TestFlashDriver>({.startSector = 0, .numSectors = 2});
+    TEST_ASSERT_TRUE(cold.init(&driver, p) == Status::Success);
+
+    uint8_t writeData[300];
+    uint8_t readData[300] = {0};
+    for (int i = 0; i < 300; i++) writeData[i] = (uint8_t)i;
+
+    TEST_ASSERT_TRUE(cold.write(writeData, sizeof(writeData)) == Status::Success);
+
+    size_t bytesRead = 0;
+    TEST_ASSERT_TRUE(cold.read(readData, sizeof(readData), &bytesRead) == Status::Success);
+    TEST_ASSERT_EQUAL_UINT(300, bytesRead);
+    TEST_ASSERT_EQUAL_MEMORY(writeData, readData, 300);
+}
+
+void test_sequence_number_wraparound_recovery(void) {
+    TestFlashDriver driver;
+    driver.init();
+
+    // Manually write two sector headers simulating a wraparound:
+    //   Sector 0: seq = 0xFFFFFFFF  (last write before wraparound)
+    //   Sector 1: seq = 0x00000001  (first write after wraparound — the newer one)
+    const size_t sectorSize = TestFlashDriver::Geometry.sectorSize;
+
+    SectorHeader oldHeader = {};
+    oldHeader.magic       = SECTOR_MAGIC;
+    oldHeader.eraseCount  = 5;
+    oldHeader.dataLength  = 4;
+    oldHeader.sequenceNum = 0xFFFFFFFF;
+    uint8_t oldData[4]    = {0xAA, 0xBB, 0xCC, 0xDD};
+    oldHeader.checksum    = calculateCRC32(oldData, 4);
+
+    SectorHeader newHeader = {};
+    newHeader.magic       = SECTOR_MAGIC;
+    newHeader.eraseCount  = 5;
+    newHeader.dataLength  = 4;
+    newHeader.sequenceNum = 0x00000001;
+    uint8_t newData[4]    = {0x11, 0x22, 0x33, 0x44};
+    newHeader.checksum    = calculateCRC32(newData, 4);
+
+    // Write both headers + their data directly into flash.
+    uint8_t page[TestFlashDriver::Geometry.pageSize];
+    memset(page, 0xFF, sizeof(page));
+    memcpy(page, &oldHeader, sizeof(SectorHeader));
+    memcpy(page + sizeof(SectorHeader), oldData, 4);
+    driver.write(0 * sectorSize, page, sizeof(page));
+
+    memset(page, 0xFF, sizeof(page));
+    memcpy(page, &newHeader, sizeof(SectorHeader));
+    memcpy(page + sizeof(SectorHeader), newData, 4);
+    driver.write(1 * sectorSize, page, sizeof(page));
+
+    // Init should identify sector 1 (seq=1 post-wrap) as the active sector.
+    RoundRobinTestStorage cold;
+    auto p = Partition::forRegion<TestFlashDriver>({.startSector = 0, .numSectors = 2});
+    TEST_ASSERT_TRUE(cold.init(&driver, p) == Status::Success);
+
+    // Without the fix, findActiveSector picks sector 0 (0xFFFFFFFF > 0x1).
+    // With the fix it correctly picks sector 1.
+    TEST_ASSERT_EQUAL_UINT(1, cold.state.activeSector);
+
+    uint8_t readData[4] = {0};
+    size_t bytesRead = 0;
+    TEST_ASSERT_TRUE(cold.read(readData, 4, &bytesRead) == Status::Success);
+    TEST_ASSERT_EQUAL_MEMORY(newData, readData, 4);
+}
+
+void test_erase_count_saturates_at_max(void) {
+    TestFlashDriver driver;
+    driver.init();
+
+    // Inject a sector already at the maximum count
+    const size_t sectorSize = TestFlashDriver::Geometry.sectorSize;
+    uint8_t data[4] = {0x01, 0x02, 0x03, 0x04};
+    uint8_t page[TestFlashDriver::Geometry.pageSize];
+
+    SectorHeader h = {};
+    h.magic       = SECTOR_MAGIC;
+    h.eraseCount  = 0xFFFF;
+    h.dataLength  = 4;
+    h.sequenceNum = 1;
+    h.checksum    = calculateCRC32(data, 4);
+
+    memset(page, 0xFF, sizeof(page));
+    memcpy(page, &h, sizeof(SectorHeader));
+    memcpy(page + sizeof(SectorHeader), data, 4);
+    driver.write(0 * sectorSize, page, sizeof(page));
+
+    RoundRobinTestStorage cold;
+    auto p = Partition::forRegion<TestFlashDriver>({.startSector = 0, .numSectors = 2});
+    TEST_ASSERT_TRUE(cold.init(&driver, p) == Status::Success);
+
+    // Force a write to sector 0 by making it the active sector
+    // and having selectSector return sector 0's neighbour, then writing again
+    uint8_t writeData[4] = {0xAA, 0xBB, 0xCC, 0xDD};
+    cold.write(writeData, sizeof(writeData));  // writes to sector 1
+    cold.write(writeData, sizeof(writeData));  // writes back to sector 0
+
+    // Sector 0's count must have saturated, not wrapped to 0
+    TEST_ASSERT_EQUAL_UINT(0xFFFF, cold.getSectorEraseCount(0));
+}
+
+void test_erase_counting_never_selects_active_sector(void) {
+    TestFlashDriver driver;
+    driver.init();
+
+    // Craft a state where the active sector (2) has the lowest erase count.
+    // Sectors 3, 4, 5 all have eraseCount=2.
+    // Sector 2 is active (highest sequenceNum) but eraseCount=1.
+    // Without the fix, selectSector picks sector 2 because 1 < 2,
+    // before sequence number tie-breaking is ever reached.
+    const size_t sectorSize = TestFlashDriver::Geometry.sectorSize;
+    uint8_t data[4] = {1, 2, 3, 4};
+    uint8_t page[TestFlashDriver::Geometry.pageSize];
+
+    for (int i = 3; i <= 5; i++) {
+        SectorHeader h = {};
+        h.magic       = SECTOR_MAGIC;
+        h.eraseCount  = 2;
+        h.dataLength  = 4;
+        h.sequenceNum = i - 2;  // seq 1, 2, 3
+        h.checksum    = calculateCRC32(data, 4);
+        memset(page, 0xFF, sizeof(page));
+        memcpy(page, &h, sizeof(SectorHeader));
+        memcpy(page + sizeof(SectorHeader), data, 4);
+        driver.write(i * sectorSize, page, sizeof(page));
+    }
+
+    SectorHeader active = {};
+    active.magic       = SECTOR_MAGIC;
+    active.eraseCount  = 1;   // lowest erase count — wins without the fix
+    active.dataLength  = 4;
+    active.sequenceNum = 10;  // highest seq — identified as active on init
+    active.checksum    = calculateCRC32(data, 4);
+    memset(page, 0xFF, sizeof(page));
+    memcpy(page, &active, sizeof(SectorHeader));
+    memcpy(page + sizeof(SectorHeader), data, 4);
+    driver.write(2 * sectorSize, page, sizeof(page));
+
+    EraseCountingTestStorage hot;
+    auto p = Partition::forRegion<TestFlashDriver>({.startSector = 2, .numSectors = 4});
+    TEST_ASSERT_TRUE(hot.init(&driver, p) == Status::Success);
+    TEST_ASSERT_EQUAL_UINT(2, hot.state.activeSector);  // confirm sector 2 is active
+
+    // Without fix: returns 2 (lowest eraseCount wins outright)
+    // With fix: returns one of 3, 4, 5
+    uint32_t next = hot.selectSector();
+    TEST_ASSERT_NOT_EQUAL(2, next);
+}
+
 int main() {
     UNITY_BEGIN();
 
-    // Cold tests
     RUN_TEST(test_cold_init_valid);
     RUN_TEST(test_cold_init_rejects_single_sector);
     RUN_TEST(test_cold_write_read);
@@ -390,7 +545,6 @@ int main() {
     RUN_TEST(test_cold_persistence_across_reinit);
     RUN_TEST(test_cold_round_robin_multiple_sectors);
 
-    // Hot tests
     RUN_TEST(test_hot_init_valid);
     RUN_TEST(test_hot_init_rejects_zero_sectors);
     RUN_TEST(test_hot_write_read);
@@ -400,6 +554,10 @@ int main() {
     RUN_TEST(test_hot_data_too_large);
 
     RUN_TEST(test_checksum_validation);
+    RUN_TEST(test_write_data_spanning_multiple_pages);
+    RUN_TEST(test_sequence_number_wraparound_recovery);
+    RUN_TEST(test_erase_count_saturates_at_max);
+    RUN_TEST(test_erase_counting_never_selects_active_sector);
 
     return UNITY_END();
 }
