@@ -26,7 +26,7 @@ struct MockFlashDriver {
         return address + size <= Geometry.totalSize;
     }
 
-    void injectReadError(int count = 1) {
+    void injectReadErrors(int count = 1) {
         readErrorsToInject = count;
     }
 

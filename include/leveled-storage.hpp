@@ -255,14 +255,19 @@ public:
         }
     }
 
-    uint16_t getSectorEraseCount(uint32_t sectorIndex) const {
+    Status getSectorEraseCount(uint32_t sectorIndex, uint16_t* outEraseCount) const {
         SectorHeader header;
-        if (this->readHeader(sectorIndex, &header) == Status::Success) {
-            if (header.isValid(this->maxDataSize)) {
-                return header.eraseCount;
-            }
+        Status status = this->readHeader(sectorIndex, &header);
+        if (status != Status::Success) {
+            return status;
         }
-        return 0;
+
+        if (!header.isValid(this->maxDataSize)) {
+            return Status::InvalidHeader;
+        }
+
+        *outEraseCount = header.eraseCount;
+        return Status::Success;
     }
 
     Status writeToSector(size_t target, const uint8_t* data, size_t size) {

@@ -33,12 +33,13 @@ add_library(unity STATIC test/lib/unity/unity.c)
 target_include_directories(unity PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/test/lib/unity)
 
 add_executable(test_flash-wear-leveler
-    test/test_wear_leveling.cpp
+    test/all-tests.cpp
 )
 
 target_include_directories(test_flash-wear-leveler PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/examples
     ${CMAKE_CURRENT_SOURCE_DIR}/drivers/mock
+    ${CMAKE_CURRENT_SOURCE_DIR}/test/include
 )
 
 target_link_libraries(test_flash-wear-leveler PRIVATE flash-wear-leveler unity)

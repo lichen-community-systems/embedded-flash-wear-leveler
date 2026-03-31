@@ -1,5 +1,6 @@
 #include <cstdio>
 #include <cstring>
+#include <cstdlib>
 #include "round-robin-storage.hpp"
 #include "erase-counting-storage.hpp"
 #include "mock-flash-driver.hpp"
@@ -195,10 +196,14 @@ void printWearDistribution(
     printf("Sector | Erases | Type\n");
     printf("-------|--------|------------\n");
     for (uint32_t i = 0; i < 2; i++) {
-        printf("  %4u |  %5u | Calibration\n", i, calibrationStorage.getSectorEraseCount(i));
+        uint16_t eraseCount;
+        calibrationStorage.getSectorEraseCount(i, &eraseCount);
+        printf("  %4u |  %5u | Calibration\n", i, eraseCount);
     }
     for (uint32_t i = 0; i < 8; i++) {
-        printf("  %4u |  %5u | State\n", 2 + i, state.getSectorEraseCount(2 + i));
+        uint16_t eraseCount;
+        state.getSectorEraseCount(2 + i, &eraseCount);
+        printf("  %4u |  %5u | State\n", 2 + i, eraseCount);
     }
 }
 
@@ -210,13 +215,13 @@ int main() {
 
     RoundRobinStorage<SimulationDriver> calibrationStorage;
     if (!runRoundRobinExample(flashDriver, calibrationStorage)) {
-        return;
+        return EXIT_FAILURE;
     }
     runRoundRobinPowerCycleExample(flashDriver);
 
     EraseCountingStorage<SimulationDriver> state;
     if (!runEraseCountingExample(flashDriver, state)) {
-        return;
+        return EXIT_FAILURE;
     }
     runEraseCountingPowerCycleExample(flashDriver);
 
@@ -224,5 +229,5 @@ int main() {
 
     printf("\n=== Example Complete ===\n");
 
-    return 0;
+    return EXIT_SUCCESS;
 }
