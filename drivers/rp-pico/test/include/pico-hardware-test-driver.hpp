@@ -20,10 +20,7 @@ struct PicoHardwareTestDriverWrapper {
     static constexpr FlashGeometry Geometry = RealDriver::Geometry;
 
     void init() {
-        for (size_t i = 0; i < PicoTestNumSectors; i++) {
-            impl.eraseSector(PicoTestAddressOffset + i * Geometry.sectorSize);
-            stdio_flush();
-        }
+        format();
     }
 
     bool isWithinMemoryBounds(size_t address, size_t size) {
@@ -41,6 +38,19 @@ struct PicoHardwareTestDriverWrapper {
     Status eraseSector(size_t address) {
         Status s = impl.eraseSector(address + PicoTestAddressOffset);
         stdio_flush();
+
         return s;
+    }
+
+    Status format() {
+        for (size_t i = 0; i < PicoTestNumSectors; i++) {
+            Status s = impl.eraseSector(PicoTestAddressOffset + i * Geometry.sectorSize);
+            if (s != Status::Success) {
+                return s;
+            }
+            stdio_flush();
+        }
+
+        return Status::Success;
     }
 };

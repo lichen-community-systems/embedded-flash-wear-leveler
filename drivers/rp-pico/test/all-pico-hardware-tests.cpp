@@ -6,9 +6,7 @@
 #define TEST_FLASH_DRIVER PicoHardwareTestDriverWrapper
 
 #include "unity.h"
-#include "driver-tests.hpp"
-#include "round-robin-storage-tests.hpp"
-#include "erase-counting-storage-tests.hpp"
+#include "test-runner.hpp"
 #include "led.hpp"
 
 void setUp(void) {
@@ -30,17 +28,17 @@ int main() {
 
     UNITY_BEGIN();
 
-    runDriverTests();
-    runRoundRobinTests();
-    runEraseCountingTests();
+    runAllTests();
 
     int result = UNITY_END();
 
-    // Solid LED = all passed, blinking = failures
+    // LED steadily on if the tests passed.
     led.set(result == 0);
 
     while (true) {
         sleep_ms(100);
+
+        // Blink if there were test failures.
         if (result != 0) {
             led.toggle();
         }

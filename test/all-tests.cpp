@@ -1,7 +1,5 @@
 #include "unity.h"
-#include "driver-tests.hpp"
-#include "round-robin-storage-tests.hpp"
-#include "erase-counting-storage-tests.hpp"
+#include "test-runner.hpp"
 
 void setUp(void) {
 
@@ -14,9 +12,7 @@ void tearDown(void) {
 int main() {
     UNITY_BEGIN();
 
-    runDriverTests();
-    runRoundRobinTests();
-    runEraseCountingTests();
+    runAllTests();
 
     return UNITY_END();
 }
