@@ -11,6 +11,8 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     )
     set(LIBDAISY_DIR ${CMAKE_CURRENT_SOURCE_DIR}/lib/libDaisy)
 
+    project(${NAME})
+
     include(${LIBDAISY_DIR}/cmake/default_build.cmake)
 
     target_include_directories(${NAME} PRIVATE

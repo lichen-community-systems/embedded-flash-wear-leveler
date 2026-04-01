@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstring>
+#include "stm32h7xx_hal.h"
 #include "per/qspi.h"
 #include "partition.hpp"
 #include "status.hpp"
@@ -47,6 +48,14 @@ struct DaisyFlashDriver {
             return Status::OutOfBounds;
         }
 
+        if (address % Geometry.pageSize != 0) {
+            return Status::WriteAddressNotPageAligned;
+        }
+
+        if (size % Geometry.pageSize != 0) {
+            return Status::WriteSizeNotPageAligned;
+        }
+
         QSPIHandle::Result result = qspi->Write(
             static_cast<uint32_t>(address),
             static_cast<uint32_t>(size),
@@ -56,6 +65,8 @@ struct DaisyFlashDriver {
         if (result != QSPIHandle::Result::OK) {
             return Status::WriteError;
         }
+
+        invalidateDCache(address, size);
 
         return Status::Success;
     }
@@ -76,6 +87,20 @@ struct DaisyFlashDriver {
             return Status::EraseError;
         }
 
+        invalidateDCache(address, sectorSize);
+
         return Status::Success;
     }
+
+    inline void invalidateDCache(size_t address, size_t size) {
+        uint32_t mappedAddr = (uint32_t)qspi->GetData(
+            static_cast<uint32_t>(address)
+        );
+        SCB_InvalidateDCache_by_Addr(
+            reinterpret_cast<uint32_t*>(mappedAddr), size
+        );
+    }
 };
+
+// Out-of-line definition for ODR-used Geometry
+constexpr FlashGeometry DaisyFlashDriver::Geometry;

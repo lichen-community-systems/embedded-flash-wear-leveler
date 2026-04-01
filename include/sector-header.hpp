@@ -1,15 +1,3 @@
-/**
- * @file sector-header.hpp
- * @brief Sector header structure containing wear leveling metadata
- *
- * The beginning of each sector contains a 16-byte header that
- * provides metadata for wear leveling. A sector header includes:
- *     1. erase count
- *     2. data length
- *     3. sequenceNum number
- *     4. a checksum for integrity.
- */
-
 #pragma once
 
 #include <cstdint>
