@@ -1,3 +1,6 @@
 [submodule "drivers/rp-pico/lib/pico-sdk"]
 	path = drivers/rp-pico/lib/pico-sdk
 	url = https://github.com/raspberrypi/pico-sdk.git
+[submodule "drivers/daisy/lib/libDaisy"]
+	path = drivers/daisy/lib/libDaisy
+	url = https://github.com/electro-smith/libDaisy.git

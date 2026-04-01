@@ -1,9 +1,27 @@
 #include <cstdint>
 #include <cstdio>
 #include "pico/stdlib.h"
-#include "pico-hardware-test-driver.hpp"
+#include "hardware/flash.h"
+#include "rp-pico-flash-driver.hpp"
 
-#define TEST_FLASH_DRIVER PicoHardwareTestDriverWrapper
+// Pico 2 W has 4 MB flash. Use the last 16 sectors (64 KB) for testing.
+static constexpr size_t PicoTestFlashSize = MEGABYTES(4);
+static constexpr size_t PicoTestNumSectors = 16;
+static constexpr size_t PicoTestStartSector =
+    (PicoTestFlashSize / FLASH_SECTOR_SIZE) - PicoTestNumSectors;
+
+#define TEST_FLASH_DRIVER RPPicoFlashDriver
+
+static constexpr size_t TestRegionStartSector = PicoTestStartSector;
+static constexpr size_t TestRegionNumSectors = PicoTestNumSectors;
+
+inline void initTestFlashDriver(RPPicoFlashDriver& driver) {
+    driver.init(PicoTestFlashSize);
+
+    for (size_t i = 0; i < TestRegionNumSectors; i++) {
+        driver.eraseSector((TestRegionStartSector + i) * RPPicoFlashDriver::Geometry.sectorSize);
+    }
+}
 
 #include "unity.h"
 #include "test-runner.hpp"

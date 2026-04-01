@@ -8,10 +8,10 @@
 
 void testDriverReadErasedFlash(void) {
     TestFlashDriver driver;
-    driver.init();
+    initTestFlashDriver(driver);
 
     uint8_t buf[256] = {};
-    Status s = driver.read(0, buf, sizeof(buf));
+    Status s = driver.read(TestRegionStartAddress, buf, sizeof(buf));
     TEST_ASSERT_TRUE(s == Status::Success);
 
     bool allOnes = true;
@@ -26,35 +26,35 @@ void testDriverReadErasedFlash(void) {
 
 void testDriverWriteAndRead(void) {
     TestFlashDriver driver;
-    driver.init();
+    initTestFlashDriver(driver);
 
     uint8_t writeData[256];
     for (size_t i = 0; i < sizeof(writeData); i++) {
         writeData[i] = (uint8_t)(i ^ 0xAA);
     }
 
-    Status s = driver.write(0, writeData, sizeof(writeData));
+    Status s = driver.write(TestRegionStartAddress, writeData, sizeof(writeData));
     TEST_ASSERT_TRUE(s == Status::Success);
 
     uint8_t readData[256] = {};
-    s = driver.read(0, readData, sizeof(readData));
+    s = driver.read(TestRegionStartAddress, readData, sizeof(readData));
     TEST_ASSERT_TRUE(s == Status::Success);
     TEST_ASSERT_EQUAL_MEMORY(writeData, readData, sizeof(writeData));
 }
 
 void testDriverEraseClearsData(void) {
     TestFlashDriver driver;
-    driver.init();
+    initTestFlashDriver(driver);
 
     uint8_t writeData[256];
     memset(writeData, 0x42, sizeof(writeData));
-    driver.write(0, writeData, sizeof(writeData));
+    driver.write(TestRegionStartAddress, writeData, sizeof(writeData));
 
-    Status s = driver.eraseSector(0);
+    Status s = driver.eraseSector(TestRegionStartAddress);
     TEST_ASSERT_TRUE(s == Status::Success);
 
     uint8_t readData[256] = {};
-    driver.read(0, readData, sizeof(readData));
+    driver.read(TestRegionStartAddress, readData, sizeof(readData));
 
     bool allOnes = true;
     for (size_t i = 0; i < sizeof(readData); i++) {
@@ -68,28 +68,28 @@ void testDriverEraseClearsData(void) {
 
 void testDriverWriteRejectsUnalignedAddress(void) {
     TestFlashDriver driver;
-    driver.init();
+    initTestFlashDriver(driver);
 
     uint8_t data[256] = {};
-    Status s = driver.write(1, data, sizeof(data));
+    Status s = driver.write(TestRegionStartAddress + 1, data, sizeof(data));
     TEST_ASSERT_TRUE(s == Status::WriteAddressNotPageAligned);
 }
 
 void testDriverWriteRejectsUnalignedSize(void) {
     TestFlashDriver driver;
-    driver.init();
+    initTestFlashDriver(driver);
 
     uint8_t data[100] = {};
-    Status s = driver.write(0, data, sizeof(data));
+    Status s = driver.write(TestRegionStartAddress, data, sizeof(data));
     TEST_ASSERT_TRUE(s == Status::WriteSizeNotPageAligned);
 }
 
 void testDriverReadRejectsOutOfBounds(void) {
     TestFlashDriver driver;
-    driver.init();
+    initTestFlashDriver(driver);
 
     uint8_t buf[4] = {};
-    Status s = driver.read(TestFlashDriver::Geometry.totalSize, buf,
+    Status s = driver.read(driver.totalSize, buf,
         sizeof(buf));
     TEST_ASSERT_TRUE(s == Status::OutOfBounds);
 }

@@ -31,7 +31,7 @@ struct RPPicoFlashDriver {
         this->totalSize = totalSize;
     }
 
-    bool isWithinMemoryBounds(size_t address, size_t size) {
+    inline bool isWithinMemoryBounds(size_t address, size_t size) {
         return address + size <= totalSize;
     }
 

@@ -9,10 +9,10 @@ using RoundRobinTestStorage = RoundRobinStorage<TestFlashDriver>;
 
 void testRoundRobinInitValid(void) {
     TestFlashDriver driver;
-    driver.init();
+    initTestFlashDriver(driver);
     RoundRobinTestStorage storage;
     auto p = Partition::forRegion(TestFlashDriver::Geometry, {
-        .startSector = 0,
+        .startSector = TestRegionStartSector,
         .numSectors = 2
     });
     TEST_ASSERT_TRUE(storage.init(&driver, p) == Status::Success);
@@ -20,10 +20,10 @@ void testRoundRobinInitValid(void) {
 
 void testRoundRobinInitRejectsSingleSector(void) {
     TestFlashDriver driver;
-    driver.init();
+    initTestFlashDriver(driver);
     RoundRobinTestStorage storage;
     auto p = Partition::forRegion(TestFlashDriver::Geometry, {
-        .startSector = 0,
+        .startSector = TestRegionStartSector,
         .numSectors = 1
     });
     TEST_ASSERT_TRUE(storage.init(&driver, p) == Status::RegionTooSmall);
@@ -31,10 +31,10 @@ void testRoundRobinInitRejectsSingleSector(void) {
 
 void testRoundRobinWriteRead(void) {
     TestFlashDriver driver;
-    driver.init();
+    initTestFlashDriver(driver);
     RoundRobinTestStorage storage;
     auto p = Partition::forRegion(TestFlashDriver::Geometry, {
-        .startSector = 0,
+        .startSector = TestRegionStartSector,
         .numSectors = 2
     });
     TEST_ASSERT_TRUE(storage.init(&driver, p) == Status::Success);
@@ -59,10 +59,10 @@ void testRoundRobinWriteRead(void) {
 
 void testRoundRobinAlternation(void) {
     TestFlashDriver driver;
-    driver.init();
+    initTestFlashDriver(driver);
     RoundRobinTestStorage storage;
     auto p = Partition::forRegion(TestFlashDriver::Geometry, {
-        .startSector = 0,
+        .startSector = TestRegionStartSector,
         .numSectors = 2
     });
 
@@ -74,35 +74,35 @@ void testRoundRobinAlternation(void) {
     // First write: active is sector 0, so write goes to sector 1
     status = storage.write(data, sizeof(data));
     TEST_ASSERT_TRUE(status == Status::Success);
-    TEST_ASSERT_EQUAL_UINT(1, storage.state.activeSector);
+    TEST_ASSERT_EQUAL_UINT(TestRegionStartSector + 1, storage.state.activeSector);
 
     // Second write: active is 1, so write goes to sector 0
     status = storage.write(data, sizeof(data));
     TEST_ASSERT_TRUE(status == Status::Success);
-    TEST_ASSERT_EQUAL_UINT(0, storage.state.activeSector);
+    TEST_ASSERT_EQUAL_UINT(TestRegionStartSector + 0, storage.state.activeSector);
 
     // Third write: active is 0, back to sector 1
     status = storage.write(data, sizeof(data));
     TEST_ASSERT_TRUE(status == Status::Success);
-    TEST_ASSERT_EQUAL_UINT(1, storage.state.activeSector);
+    TEST_ASSERT_EQUAL_UINT(TestRegionStartSector + 1, storage.state.activeSector);
 
     // Verify erase counts are balanced (sector 1 has one more write)
     uint16_t eraseCount = 0;
-    status = storage.getSectorEraseCount(0, &eraseCount);
+    status = storage.getSectorEraseCount(TestRegionStartSector + 0, &eraseCount);
     TEST_ASSERT_TRUE(status == Status::Success);
     TEST_ASSERT_EQUAL_UINT(1, eraseCount);
 
-    status = storage.getSectorEraseCount(1, &eraseCount);
+    status = storage.getSectorEraseCount(TestRegionStartSector + 1, &eraseCount);
     TEST_ASSERT_TRUE(status == Status::Success);
     TEST_ASSERT_EQUAL_UINT(2, eraseCount);
 }
 
 void testRoundRobinDataTooLarge(void) {
     TestFlashDriver driver;
-    driver.init();
+    initTestFlashDriver(driver);
     RoundRobinTestStorage storage;
     auto p = Partition::forRegion(TestFlashDriver::Geometry, {
-        .startSector = 0,
+        .startSector = TestRegionStartSector,
         .numSectors = 2
     });
     Status status = storage.init(&driver, p);
@@ -115,10 +115,10 @@ void testRoundRobinDataTooLarge(void) {
 
 void testRoundRobinEmptyFlashReadFails(void) {
     TestFlashDriver driver;
-    driver.init();
+    initTestFlashDriver(driver);
     RoundRobinTestStorage storage;
     auto p = Partition::forRegion(TestFlashDriver::Geometry, {
-        .startSector = 0,
+        .startSector = TestRegionStartSector,
         .numSectors = 2
     });
     Status status = storage.init(&driver, p);
@@ -132,10 +132,10 @@ void testRoundRobinEmptyFlashReadFails(void) {
 
 void testRoundRobinPersistenceAcrossReinit(void) {
     TestFlashDriver driver;
-    driver.init();
+    initTestFlashDriver(driver);
     RoundRobinTestStorage storage1;
     auto p = Partition::forRegion(TestFlashDriver::Geometry, {
-        .startSector = 0,
+        .startSector = TestRegionStartSector,
         .numSectors = 2
     });
 
@@ -159,10 +159,10 @@ void testRoundRobinPersistenceAcrossReinit(void) {
 
 void testRoundRobinMultipleSectors(void) {
     TestFlashDriver driver;
-    driver.init();
+    initTestFlashDriver(driver);
     RoundRobinTestStorage storage;
     auto p = Partition::forRegion(TestFlashDriver::Geometry, {
-        .startSector = 0,
+        .startSector = TestRegionStartSector,
         .numSectors = 4
     });
 
@@ -180,7 +180,7 @@ void testRoundRobinMultipleSectors(void) {
     // Each sector should have been erased exactly 2 times
     for (int i = 0; i < 4; i++) {
         uint16_t eraseCount;
-        Status status = storage.getSectorEraseCount(i, &eraseCount);
+        Status status = storage.getSectorEraseCount(TestRegionStartSector + i, &eraseCount);
         TEST_ASSERT_TRUE(status == Status::Success);
         TEST_ASSERT_EQUAL_UINT(2, eraseCount);
     }
@@ -188,10 +188,10 @@ void testRoundRobinMultipleSectors(void) {
 
 void testRoundRobinChecksumValidation(void) {
     TestFlashDriver driver;
-    driver.init();
+    initTestFlashDriver(driver);
     RoundRobinTestStorage storage;
     auto p = Partition::forRegion(TestFlashDriver::Geometry, {
-        .startSector = 0,
+        .startSector = TestRegionStartSector,
         .numSectors = 2
     });
 
@@ -218,10 +218,10 @@ void testRoundRobinWriteDataSpanningMultiplePages(void) {
     // The first page holds 240 bytes of data,
     // which leaves a 60-byte remainder.
     TestFlashDriver driver;
-    driver.init();
+    initTestFlashDriver(driver);
     RoundRobinTestStorage storage;
     auto p = Partition::forRegion(TestFlashDriver::Geometry, {
-        .startSector = 0,
+        .startSector = TestRegionStartSector,
         .numSectors = 2
     });
     TEST_ASSERT_TRUE(storage.init(&driver, p) == Status::Success);
@@ -240,7 +240,7 @@ void testRoundRobinWriteDataSpanningMultiplePages(void) {
 
 void testRoundRobinSequenceNumberWraparoundRecovery(void) {
     TestFlashDriver driver;
-    driver.init();
+    initTestFlashDriver(driver);
 
     // Manually write two sector headers simulating a wraparound:
     //   Sector 0: seq = 0xFFFFFFFF  (last write before wraparound)
@@ -268,24 +268,24 @@ void testRoundRobinSequenceNumberWraparoundRecovery(void) {
     memset(page, 0xFF, sizeof(page));
     memcpy(page, &oldHeader, sizeof(SectorHeader));
     memcpy(page + sizeof(SectorHeader), oldData, 4);
-    driver.write(0 * sectorSize, page, sizeof(page));
+    driver.write(TestRegionStartAddress + 0 * sectorSize, page, sizeof(page));
 
     memset(page, 0xFF, sizeof(page));
     memcpy(page, &newHeader, sizeof(SectorHeader));
     memcpy(page + sizeof(SectorHeader), newData, 4);
-    driver.write(1 * sectorSize, page, sizeof(page));
+    driver.write(TestRegionStartAddress + 1 * sectorSize, page, sizeof(page));
 
     // Init should identify sector 1 (seq=1 post-wrap) as the active sector.
     RoundRobinTestStorage storage;
     auto p = Partition::forRegion(TestFlashDriver::Geometry, {
-        .startSector = 0,
+        .startSector = TestRegionStartSector,
         .numSectors = 2
     });
     TEST_ASSERT_TRUE(storage.init(&driver, p) == Status::Success);
 
     // Without the fix, findActiveSector picks sector 0 (0xFFFFFFFF > 0x1).
     // With the fix it correctly picks sector 1.
-    TEST_ASSERT_EQUAL_UINT(1, storage.state.activeSector);
+    TEST_ASSERT_EQUAL_UINT(TestRegionStartSector + 1, storage.state.activeSector);
 
     uint8_t readData[4] = {0};
     size_t bytesRead = 0;
@@ -295,7 +295,7 @@ void testRoundRobinSequenceNumberWraparoundRecovery(void) {
 
 void testRoundRobinEraseCountSaturatesAtMax(void) {
     TestFlashDriver driver;
-    driver.init();
+    initTestFlashDriver(driver);
 
     // Inject a sector already at the maximum count
     const size_t sectorSize = TestFlashDriver::Geometry.sectorSize;
@@ -312,10 +312,10 @@ void testRoundRobinEraseCountSaturatesAtMax(void) {
     memset(page, 0xFF, sizeof(page));
     memcpy(page, &h, sizeof(SectorHeader));
     memcpy(page + sizeof(SectorHeader), data, 4);
-    driver.write(0 * sectorSize, page, sizeof(page));
+    driver.write(TestRegionStartAddress + 0 * sectorSize, page, sizeof(page));
 
     RoundRobinTestStorage storage;
-    auto p = Partition::forRegion(TestFlashDriver::Geometry, {.startSector = 0, .numSectors = 2});
+    auto p = Partition::forRegion(TestFlashDriver::Geometry, {.startSector = TestRegionStartSector, .numSectors = 2});
     TEST_ASSERT_TRUE(storage.init(&driver, p) == Status::Success);
 
     // Force a write to sector 0 by making it the active sector
@@ -326,7 +326,7 @@ void testRoundRobinEraseCountSaturatesAtMax(void) {
 
     // Sector 0's count must have saturated, not wrapped to 0
     uint16_t eraseCount = 0;
-    Status status = storage.getSectorEraseCount(0, &eraseCount);
+    Status status = storage.getSectorEraseCount(TestRegionStartSector + 0, &eraseCount);
     TEST_ASSERT_TRUE(status == Status::Success);
     TEST_ASSERT_EQUAL_UINT(0xFFFF, eraseCount);
 }

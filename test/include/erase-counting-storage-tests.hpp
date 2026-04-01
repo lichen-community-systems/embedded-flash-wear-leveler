@@ -9,10 +9,10 @@ using EraseCountingTestStorage = EraseCountingStorage<TestFlashDriver>;
 
 void testEraseCountingInitValid(void) {
     TestFlashDriver driver;
-    driver.init();
+    initTestFlashDriver(driver);
     EraseCountingTestStorage storage;
     auto p = Partition::forRegion(TestFlashDriver::Geometry, {
-        .startSector = 2,
+        .startSector = TestRegionStartSector + 2,
         .numSectors = 8
     });
 
@@ -22,10 +22,10 @@ void testEraseCountingInitValid(void) {
 
 void testEraseCountingInitRejectsZeroSectors(void) {
     TestFlashDriver driver;
-    driver.init();
+    initTestFlashDriver(driver);
     EraseCountingTestStorage storage;
     auto p = Partition::forRegion(TestFlashDriver::Geometry, {
-        .startSector = 2,
+        .startSector = TestRegionStartSector + 2,
         .numSectors = 0
     });
 
@@ -35,10 +35,10 @@ void testEraseCountingInitRejectsZeroSectors(void) {
 
 void testEraseCountingWriteRead(void) {
     TestFlashDriver driver;
-    driver.init();
+    initTestFlashDriver(driver);
     EraseCountingTestStorage storage;
     auto p = Partition::forRegion(TestFlashDriver::Geometry, {
-        .startSector = 2,
+        .startSector = TestRegionStartSector + 2,
         .numSectors = 8
     });
 
@@ -64,10 +64,10 @@ void testEraseCountingWriteRead(void) {
 
 void testEraseCountingWearDistribution(void) {
     TestFlashDriver driver;
-    driver.init();
+    initTestFlashDriver(driver);
     EraseCountingTestStorage storage;
     auto p = Partition::forRegion(TestFlashDriver::Geometry, {
-        .startSector = 2,
+        .startSector = TestRegionStartSector + 2,
         .numSectors = 4
     });
 
@@ -86,7 +86,7 @@ void testEraseCountingWearDistribution(void) {
     // Each sector should have been written exactly 2 times
     for (int i = 0; i < 4; i++) {
         uint16_t eraseCount;
-        status = storage.getSectorEraseCount(2 + i, &eraseCount);
+        status = storage.getSectorEraseCount(TestRegionStartSector + 2 + i, &eraseCount);
         TEST_ASSERT_TRUE(status == Status::Success);
         TEST_ASSERT_EQUAL_UINT(2, eraseCount);
     }
@@ -94,10 +94,10 @@ void testEraseCountingWearDistribution(void) {
 
 void testEraseCountingSequenceTracking(void) {
     TestFlashDriver driver;
-    driver.init();
+    initTestFlashDriver(driver);
     EraseCountingTestStorage storage;
     auto p = Partition::forRegion(TestFlashDriver::Geometry, {
-        .startSector = 2,
+        .startSector = TestRegionStartSector + 2,
         .numSectors = 4
     });
 
@@ -121,10 +121,10 @@ void testEraseCountingSequenceTracking(void) {
 
 void testEraseCountingPersistenceAcrossReinit(void) {
     TestFlashDriver driver;
-    driver.init();
+    initTestFlashDriver(driver);
     EraseCountingTestStorage storage1;
     auto p = Partition::forRegion(TestFlashDriver::Geometry, {
-        .startSector = 2,
+        .startSector = TestRegionStartSector + 2,
         .numSectors = 4
     });
 
@@ -148,10 +148,10 @@ void testEraseCountingPersistenceAcrossReinit(void) {
 
 void testEraseCountingDataTooLarge(void) {
     TestFlashDriver driver;
-    driver.init();
+    initTestFlashDriver(driver);
     EraseCountingTestStorage storage;
     auto p = Partition::forRegion(TestFlashDriver::Geometry, {
-        .startSector = 2,
+        .startSector = TestRegionStartSector + 2,
         .numSectors = 4
     });
 
@@ -165,7 +165,7 @@ void testEraseCountingDataTooLarge(void) {
 
 void testEraseCountingNeverSelectsActiveSector(void) {
     TestFlashDriver driver;
-    driver.init();
+    initTestFlashDriver(driver);
 
     // Craft a state where the active sector (2) has the lowest erase count.
     // Sectors 3, 4, 5 all have eraseCount=2.
@@ -186,7 +186,7 @@ void testEraseCountingNeverSelectsActiveSector(void) {
         memset(page, 0xFF, sizeof(page));
         memcpy(page, &h, sizeof(SectorHeader));
         memcpy(page + sizeof(SectorHeader), data, 4);
-        driver.write(i * sectorSize, page, sizeof(page));
+        driver.write((TestRegionStartSector + i) * sectorSize, page, sizeof(page));
     }
 
     SectorHeader active = {};
@@ -198,20 +198,20 @@ void testEraseCountingNeverSelectsActiveSector(void) {
     memset(page, 0xFF, sizeof(page));
     memcpy(page, &active, sizeof(SectorHeader));
     memcpy(page + sizeof(SectorHeader), data, 4);
-    driver.write(2 * sectorSize, page, sizeof(page));
+    driver.write((TestRegionStartSector + 2) * sectorSize, page, sizeof(page));
 
     EraseCountingTestStorage storage;
     auto p = Partition::forRegion(TestFlashDriver::Geometry, {
-        .startSector = 2,
+        .startSector = TestRegionStartSector + 2,
         .numSectors = 4
     });
     TEST_ASSERT_TRUE(storage.init(&driver, p) == Status::Success);
-    TEST_ASSERT_EQUAL_UINT(2, storage.state.activeSector);  // confirm sector 2 is active
+    TEST_ASSERT_EQUAL_UINT(TestRegionStartSector + 2, storage.state.activeSector);  // confirm sector 2 is active
 
     // Without fix: returns 2 (lowest eraseCount wins outright)
     // With fix: returns one of 3, 4, 5
     uint32_t next = storage.selectSector();
-    TEST_ASSERT_NOT_EQUAL(2, next);
+    TEST_ASSERT_NOT_EQUAL(TestRegionStartSector + 2, next);
 }
 
 inline void runEraseCountingTests(void) {

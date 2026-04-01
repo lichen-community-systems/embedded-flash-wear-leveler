@@ -37,6 +37,21 @@ RPPicoFlashDriver flash;
 flash.init(8388608); // 8 MB of total flash
 ```
 
+### Daisy (Electro-Smith)
+
+The ```DaisyFlashDriver``` wraps libDaisy's ```QSPIHandle``` for the on-board IS25LP080D flash. The QSPI handle is managed by libDaisy's board initialization, so it is passed to the driver's ```init()``` method:
+
+```cpp
+#include "daisy-flash-driver.hpp"
+#include "daisy_seed.h"
+
+DaisySeed hw;
+hw.Init();
+
+DaisyFlashDriver flash;
+flash.init(&hw.qspi, 0x100000); // 1 MB (IS25LP080D)
+```
+
 ## Defining a Partition
 
 The ```Partition``` class defines a section of flash memory to be used by a storage strategy. It takes the driver's ```FlashGeometry``` and a ```StorageRegion``` specification, which defines the index of the sector that the partition should start at and the number of sectors it should span.
