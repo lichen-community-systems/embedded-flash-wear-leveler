@@ -11,7 +11,7 @@ void testRoundRobinInitValid(void) {
     TestFlashDriver driver;
     driver.init();
     RoundRobinTestStorage storage;
-    auto p = Partition::forRegion<TestFlashDriver>({
+    auto p = Partition::forRegion(TestFlashDriver::Geometry, {
         .startSector = 0,
         .numSectors = 2
     });
@@ -22,7 +22,7 @@ void testRoundRobinInitRejectsSingleSector(void) {
     TestFlashDriver driver;
     driver.init();
     RoundRobinTestStorage storage;
-    auto p = Partition::forRegion<TestFlashDriver>({
+    auto p = Partition::forRegion(TestFlashDriver::Geometry, {
         .startSector = 0,
         .numSectors = 1
     });
@@ -33,7 +33,7 @@ void testRoundRobinWriteRead(void) {
     TestFlashDriver driver;
     driver.init();
     RoundRobinTestStorage storage;
-    auto p = Partition::forRegion<TestFlashDriver>({
+    auto p = Partition::forRegion(TestFlashDriver::Geometry, {
         .startSector = 0,
         .numSectors = 2
     });
@@ -61,7 +61,7 @@ void testRoundRobinAlternation(void) {
     TestFlashDriver driver;
     driver.init();
     RoundRobinTestStorage storage;
-    auto p = Partition::forRegion<TestFlashDriver>({
+    auto p = Partition::forRegion(TestFlashDriver::Geometry, {
         .startSector = 0,
         .numSectors = 2
     });
@@ -101,7 +101,7 @@ void testRoundRobinDataTooLarge(void) {
     TestFlashDriver driver;
     driver.init();
     RoundRobinTestStorage storage;
-    auto p = Partition::forRegion<TestFlashDriver>({
+    auto p = Partition::forRegion(TestFlashDriver::Geometry, {
         .startSector = 0,
         .numSectors = 2
     });
@@ -117,7 +117,7 @@ void testRoundRobinEmptyFlashReadFails(void) {
     TestFlashDriver driver;
     driver.init();
     RoundRobinTestStorage storage;
-    auto p = Partition::forRegion<TestFlashDriver>({
+    auto p = Partition::forRegion(TestFlashDriver::Geometry, {
         .startSector = 0,
         .numSectors = 2
     });
@@ -134,7 +134,7 @@ void testRoundRobinPersistenceAcrossReinit(void) {
     TestFlashDriver driver;
     driver.init();
     RoundRobinTestStorage storage1;
-    auto p = Partition::forRegion<TestFlashDriver>({
+    auto p = Partition::forRegion(TestFlashDriver::Geometry, {
         .startSector = 0,
         .numSectors = 2
     });
@@ -161,7 +161,7 @@ void testRoundRobinMultipleSectors(void) {
     TestFlashDriver driver;
     driver.init();
     RoundRobinTestStorage storage;
-    auto p = Partition::forRegion<TestFlashDriver>({
+    auto p = Partition::forRegion(TestFlashDriver::Geometry, {
         .startSector = 0,
         .numSectors = 4
     });
@@ -190,7 +190,7 @@ void testRoundRobinChecksumValidation(void) {
     TestFlashDriver driver;
     driver.init();
     RoundRobinTestStorage storage;
-    auto p = Partition::forRegion<TestFlashDriver>({
+    auto p = Partition::forRegion(TestFlashDriver::Geometry, {
         .startSector = 0,
         .numSectors = 2
     });
@@ -220,7 +220,7 @@ void testRoundRobinWriteDataSpanningMultiplePages(void) {
     TestFlashDriver driver;
     driver.init();
     RoundRobinTestStorage storage;
-    auto p = Partition::forRegion<TestFlashDriver>({
+    auto p = Partition::forRegion(TestFlashDriver::Geometry, {
         .startSector = 0,
         .numSectors = 2
     });
@@ -277,7 +277,7 @@ void testRoundRobinSequenceNumberWraparoundRecovery(void) {
 
     // Init should identify sector 1 (seq=1 post-wrap) as the active sector.
     RoundRobinTestStorage storage;
-    auto p = Partition::forRegion<TestFlashDriver>({
+    auto p = Partition::forRegion(TestFlashDriver::Geometry, {
         .startSector = 0,
         .numSectors = 2
     });
@@ -315,7 +315,7 @@ void testRoundRobinEraseCountSaturatesAtMax(void) {
     driver.write(0 * sectorSize, page, sizeof(page));
 
     RoundRobinTestStorage storage;
-    auto p = Partition::forRegion<TestFlashDriver>({.startSector = 0, .numSectors = 2});
+    auto p = Partition::forRegion(TestFlashDriver::Geometry, {.startSector = 0, .numSectors = 2});
     TEST_ASSERT_TRUE(storage.init(&driver, p) == Status::Success);
 
     // Force a write to sector 0 by making it the active sector

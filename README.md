@@ -1,104 +1,149 @@
-# Flash Wear Leveler
+# Embedded Flash Wear Leveler
 
-A portable header-only wear leveling library for NOR-based flash devices, designed for embedded platforms. This library is currently an experiment by Colin Clark and was created with extensive use of GLM-5.1.
+A portable header-only C++ library for wear leveling  NOR-based flash devices, designed for embedded platforms. This library is currently an experiment by Colin Clark and was created with extensive use of GLM-5.1.
 
 Currently, the library supports two different strategies for wear leveling:
 
 1. Round-robin leveling, which optimizes for relatively infrequent changes, such as calibration data
 2. Erase-counting leveling, for frequent changes to data such as logs and user interface state
 
+## Design Constraints
+
+* The maximum data size that can be stored is equal to the sector size of the flash memory minus 16 bytes for the leveling header. For flash memory that has 4KB sectors, this means the size of store data can be no larger than 4080 bytes.
+* By extension, this means that data cannot span multiple sectors.
+* Power loss prevention and bad block management is not implemented.
+
 ## Quick Start
 
-### Compiling the library
+### Building with CMake
 
-```bash
-./compile.sh
+The library's can be linked with CMake-based projects. To do so, specify the platform-specific driver in your firmware's CMake build file:
+
+```cmake
+add_subdirectory(lib/embedded-flash-wear-leveler/rp-pico)
+target_link_libraries(your-app PRIVATE embedded-flash-wear-leveler)
 ```
 
-### Running the unit tests
+## Choosing a Flash Driver
 
-```bash
-./run-tests.sh
+There are currently two drivers supported: one that works on the [RP2040, RP2350, and RP2354 microcontrollers](https://www.raspberrypi.com/documentation/pico-sdk/), and another that runs on the [Daisy platform](https://github.com/electro-smith/libDaisy).
+
+### RP2xxx
+
+The ```RPPicoFlashDriver``` class is initialized with the total size of flash storage via its ```init()``` method:
+
+```cpp
+RPPicoFlashDriver flash;
+flash.init(8388608); // 8 MB of total flash
 ```
 
-## Flash Leveling Strategies
+## Defining a Partition
 
-### 1. Round Robin Leveler
+The ```Partition``` class defines a section of flash memory to be used by a storage strategy. It takes the driver's ```FlashGeometry``` and a ```StorageRegion``` specification, which defines the index of the sector that the partition should start at and the number of sectors it should span.
 
-For calibration values, settings, or any data that changes rarely:
+```cpp
+Partition p = Partition::forRegion(MyFlashDriver::Geometry, {
+    .startSector = 2,
+    .numSectors = 8
+});
+```
+
+## Creating a Leveled Storage Instance
+
+### Round Robin Storage
+
+The round robin leveling stragegy writes data consecutively across the specified Partition's sectors. It's intended for calibration values, settings, or any data that changes rarely, where you generally might only allocate a few sectors to level a small amount of wear.
 
 ```cpp
 #include "round-robin-storage.hpp"
 
 MyFlashDriver flash;
-auto p = Partition::forRegion<MyFlashDriver>({
+flash.init();
+auto p = Partition::forRegion(MyFlashDriver::Geometry, {
     .startSector = 0,
     .numSectors = 2
 });
 
 RoundRobinStorage<MyFlashDriver> calibrationStorage;
 calibrationStorage.init(&flash, p);
-
-// Write
-uint8_t calData[100] = { ... };
-calibrationStorage.write(calData, sizeof(calData));
-
-// Read
-uint8_t buffer[100];
-size_t bytesRead = 0;
-calibrationStorage.read(buffer, sizeof(buffer), &bytesRead);
 ```
 
-This strategy writes data consecutively across configured sectors. Each write targets the next sector in sequence, keeping erase counts balanced.
+### Erase-Counting Storage
 
-### 2. Erase-Counting Leveler
-
-For UI state, logs, or any data that changes often:
+The erase-counting leveling strategy takes into account the erase count of each sector, choosing the sector with the lowest erase count. It breaks ties between sectors that have the same number of erases by overwriting the oldest data. EraseCountingStorage distributes wear more evenly across all sectors. It is intended to be used for user interface state, logs, or other data that changes frequently.
 
 ```cpp
 #include "erase-counting-storage.hpp"
 
 MyFlashDriver flash;
-auto p = Partition::forRegion<MyFlashDriver>({
+flash.init();
+auto p = Partition::forRegion(MyFlashDriver::Geometry, {
     .startSector = 2,
     .numSectors = 8
 });
 
 EraseCountingStorage<MyFlashDriver> stateStorage;
 stateStorage.init(&flash, p);
-
-// Write
-uint8_t stateData[50] = { ... };
-stateStorage.write(stateData, sizeof(stateData));
-
-// Read back
-uint8_t buffer[50];
-size_t bytesRead = 0;
-stateStorage.read(buffer, sizeof(buffer), &bytesRead);
 ```
 
-This strategy takes into account the erase count of each sector, choosing the sector with the lowest erase count. It break ties between sectors that have the same number of erases by overwriting the oldest data. EraseCountingStorage distributes wear more evenly across all sectors.
+## Reading and Writing to Leveled Storage
+
+All LeveledStorage classes provide a standard API for writing to, reading from, and erasing flash memory:
+
+```cpp
+Status read(size_t address, uint8_t* data, size_t size);
+Status write(size_t address, const uint8_t* data, size_t size);
+Status eraseSector(size_t address);
+Status format();
+```
+
+### Example
+
+```cpp
+// Write data to flash storage.
+uint8_t calData[100] = { ... };
+calibrationStorage.write(calData, sizeof(calData));
+
+// Read the last saved data from flash storage.
+uint8_t buffer[100];
+size_t bytesRead = 0;
+calibrationStorage.read(buffer, sizeof(buffer), &bytesRead);
+
+// Erase all data from the flash storage partition.
+calibrationStorage.format();
+```
 
 ## Defining a Custom Flash Driver
 
-Any struct with the following interface works:
+It is relatively straightforward to define a new flash driver. Implementers need to specify the appropriate size information for the flash storage in a ```FlashGeometry``` struct, including:
+
+1. Page size (the smallest write unit), in bytes
+2. Sector size (the smallest erase unit), in bytes
+3. Block size, in bytes
+
+The total size of the flash storage is passed to the driver's ```init()``` method at runtime, rather than being part of the geometry.
+
+Any struct with the following interface will work:
 
 ```cpp
 struct MyFlashDriver {
     static constexpr FlashGeometry Geometry = {
         .pageSize   = 256,
         .sectorSize = 4096,
-        .blockSize  = 65536,
-        .totalSize  = 16777216  // 16MB
+        .blockSize  = 65536
     };
+
+    size_t totalSize = 0;
+
+    void init(size_t totalSize = 16777216) {
+        this->totalSize = totalSize;
+    }
 
     Status read(size_t address, uint8_t* data, size_t size);
     Status write(size_t address, const uint8_t* data, size_t size);
     Status eraseSector(size_t address);
 };
 ```
-
-See `drivers/mock/` for a simulated driver, which is used in the unit tests.
 
 ## API Reference
 
@@ -111,7 +156,6 @@ struct FlashGeometry {
     size_t pageSize;
     size_t sectorSize;
     size_t blockSize;
-    size_t totalSize;
 };
 ```
 
@@ -130,8 +174,7 @@ struct Partition {
     size_t sectorsPerBlock;
     size_t pagesPerSector;
 
-    template<typename TDriver>
-    static Partition forRegion(StorageRegion region);
+    static Partition forRegion(FlashGeometry geometry, StorageRegion region);
 };
 ```
 
@@ -152,18 +195,31 @@ struct LevelingState {
 
 Each sector contains a 16-byte header followed by data:
 
-| Offset | Size | Field |
-|--------|------|-------|
-| 0-3    | 4B   | magic |
-| 4-5    | 2B   | eraseCount |
-| 6-7    | 2B   | dataLength |
-| 8-11   | 4B   | sequenceNum |
-| 12-15  | 4B   | checksum |
-| 16+    | var  | Your data (up to sectorSize - 16) |
+| Offset | Size               | Field       |
+|--------|--------------------|-------------|
+| 0-3    | 4B                 | magic       |
+| 4-5    | 2B                 | eraseCount  |
+| 6-7    | 2B                 | dataLength  |
+| 8-11   | 4B                 | sequenceNum |
+| 12-15  | 4B                 | checksum    |
+| 16+    | <= SectorSize - 16 | Your data   |
 
-## Limitations
+## Contributing
 
-- Maximum data size per write: `sectorSize - 16` bytes (4080 for 4KB sectors)
-- No support for data spanning multiple sectors
-- No power-loss protection (not required for this use case)
-- No bad block management (NOR flash typically doesn't need it)
+### Responsibilities
+
+When you write software using AI, you are still responsible for the code you create with it. We expect all contributors to fully understand and be able to explain the code you've developed, and to articulate the rationale for decisions you've made. If you aren't familiar with your code, please don't submit a pull request.
+
+This project will not accept code submitted by non-human agents.
+
+### Compiling the library
+
+```bash
+./compile.sh
+```
+
+### Running the unit tests
+
+```bash
+./run-tests.sh
+```

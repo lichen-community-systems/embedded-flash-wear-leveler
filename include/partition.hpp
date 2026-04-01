@@ -7,7 +7,6 @@ struct FlashGeometry {
     size_t pageSize;
     size_t sectorSize;
     size_t blockSize;
-    size_t totalSize;
 };
 
 struct StorageRegion {
@@ -23,14 +22,14 @@ struct Partition {
     size_t sectorsPerBlock;
     size_t pagesPerSector;
 
-    template<typename TDriver>
-    static Partition forRegion(StorageRegion region) {
-        Partition p;
-        p.geometry = TDriver::Geometry;
-        p.region = region;
-        p.totalSize = region.numSectors * p.geometry.sectorSize;
-        p.sectorsPerBlock = p.geometry.blockSize / p.geometry.sectorSize;
-        p.pagesPerSector = p.geometry.sectorSize / p.geometry.pageSize;
+    static Partition forRegion(FlashGeometry geometry, StorageRegion region) {
+        Partition p = {
+            .geometry = geometry,
+            .region = region,
+            .totalSize = region.numSectors * geometry.sectorSize,
+            .sectorsPerBlock = geometry.blockSize / geometry.sectorSize,
+            .pagesPerSector = geometry.sectorSize / geometry.pageSize
+        };
 
         return p;
     }

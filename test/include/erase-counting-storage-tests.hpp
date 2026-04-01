@@ -11,7 +11,7 @@ void testEraseCountingInitValid(void) {
     TestFlashDriver driver;
     driver.init();
     EraseCountingTestStorage storage;
-    auto p = Partition::forRegion<TestFlashDriver>({
+    auto p = Partition::forRegion(TestFlashDriver::Geometry, {
         .startSector = 2,
         .numSectors = 8
     });
@@ -24,7 +24,7 @@ void testEraseCountingInitRejectsZeroSectors(void) {
     TestFlashDriver driver;
     driver.init();
     EraseCountingTestStorage storage;
-    auto p = Partition::forRegion<TestFlashDriver>({
+    auto p = Partition::forRegion(TestFlashDriver::Geometry, {
         .startSector = 2,
         .numSectors = 0
     });
@@ -37,7 +37,7 @@ void testEraseCountingWriteRead(void) {
     TestFlashDriver driver;
     driver.init();
     EraseCountingTestStorage storage;
-    auto p = Partition::forRegion<TestFlashDriver>({
+    auto p = Partition::forRegion(TestFlashDriver::Geometry, {
         .startSector = 2,
         .numSectors = 8
     });
@@ -66,7 +66,7 @@ void testEraseCountingWearDistribution(void) {
     TestFlashDriver driver;
     driver.init();
     EraseCountingTestStorage storage;
-    auto p = Partition::forRegion<TestFlashDriver>({
+    auto p = Partition::forRegion(TestFlashDriver::Geometry, {
         .startSector = 2,
         .numSectors = 4
     });
@@ -96,7 +96,7 @@ void testEraseCountingSequenceTracking(void) {
     TestFlashDriver driver;
     driver.init();
     EraseCountingTestStorage storage;
-    auto p = Partition::forRegion<TestFlashDriver>({
+    auto p = Partition::forRegion(TestFlashDriver::Geometry, {
         .startSector = 2,
         .numSectors = 4
     });
@@ -123,7 +123,7 @@ void testEraseCountingPersistenceAcrossReinit(void) {
     TestFlashDriver driver;
     driver.init();
     EraseCountingTestStorage storage1;
-    auto p = Partition::forRegion<TestFlashDriver>({
+    auto p = Partition::forRegion(TestFlashDriver::Geometry, {
         .startSector = 2,
         .numSectors = 4
     });
@@ -150,7 +150,7 @@ void testEraseCountingDataTooLarge(void) {
     TestFlashDriver driver;
     driver.init();
     EraseCountingTestStorage storage;
-    auto p = Partition::forRegion<TestFlashDriver>({
+    auto p = Partition::forRegion(TestFlashDriver::Geometry, {
         .startSector = 2,
         .numSectors = 4
     });
@@ -201,7 +201,7 @@ void testEraseCountingNeverSelectsActiveSector(void) {
     driver.write(2 * sectorSize, page, sizeof(page));
 
     EraseCountingTestStorage storage;
-    auto p = Partition::forRegion<TestFlashDriver>({
+    auto p = Partition::forRegion(TestFlashDriver::Geometry, {
         .startSector = 2,
         .numSectors = 4
     });

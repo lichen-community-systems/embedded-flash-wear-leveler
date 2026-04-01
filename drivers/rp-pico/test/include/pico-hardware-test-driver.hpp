@@ -14,12 +14,12 @@ static constexpr size_t PicoTestStartSector = (PicoTestFlashSize / FLASH_SECTOR_
 static constexpr size_t PicoTestAddressOffset = PicoTestStartSector * FLASH_SECTOR_SIZE;
 
 struct PicoHardwareTestDriverWrapper {
-    using RealDriver = RPPicoFlashDriver<PicoTestFlashSize>;
-    RealDriver impl {};
+    RPPicoFlashDriver impl;
 
-    static constexpr FlashGeometry Geometry = RealDriver::Geometry;
+    static constexpr FlashGeometry Geometry = RPPicoFlashDriver::Geometry;
 
     void init() {
+        impl.init(PicoTestFlashSize);
         format();
     }
 

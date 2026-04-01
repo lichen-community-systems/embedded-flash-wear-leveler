@@ -3,27 +3,28 @@
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
+#include <vector>
 #include "partition.hpp"
 #include "status.hpp"
 
-template<size_t TotalSize = 262144>
 struct MockFlashDriver {
     static constexpr FlashGeometry Geometry = {
         .pageSize   = 256,
         .sectorSize = 4096,
-        .blockSize  = 65536,
-        .totalSize  = TotalSize
+        .blockSize  = 65536
     };
 
-    uint8_t buffer[TotalSize];
+    size_t totalSize = 0;
+    std::vector<uint8_t> buffer;
     int readErrorsToInject = 0;
 
-    void init() {
-        format();
+    void init(size_t totalSize = 262144) {
+        this->totalSize = totalSize;
+        buffer.assign(totalSize, 0xFF);
     }
 
     bool isWithinMemoryBounds(size_t address, size_t size) {
-        return address + size <= Geometry.totalSize;
+        return address + size <= totalSize;
     }
 
     void injectReadErrors(int count = 1) {
@@ -42,7 +43,7 @@ struct MockFlashDriver {
             return Status::ReadError;
         }
 
-        std::memcpy(data, buffer + address, size);
+        std::memcpy(data, buffer.data() + address, size);
 
         return Status::Success;
     }
@@ -71,17 +72,17 @@ struct MockFlashDriver {
         size_t sectorSize = Geometry.sectorSize;
         size_t sectorIdx = address / sectorSize;
 
-        if (sectorIdx * sectorSize + sectorSize > Geometry.totalSize) {
+        if (sectorIdx * sectorSize + sectorSize > totalSize) {
             return Status::OutOfBounds;
         }
 
-        std::memset(buffer + sectorIdx * sectorSize, 0xFF, sectorSize);
+        std::memset(buffer.data() + sectorIdx * sectorSize, 0xFF, sectorSize);
 
         return Status::Success;
     }
 
     Status format() {
-        std::memset(buffer, 0xFF, TotalSize);
+        std::fill(buffer.begin(), buffer.end(), 0xFF);
 
         return Status::Success;
     }

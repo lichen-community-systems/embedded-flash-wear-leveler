@@ -18,17 +18,21 @@ constexpr size_t MEGABYTES(size_t n) {
     return n * 1024 * 1024;
 }
 
-template<size_t TotalSize = MEGABYTES(16)>
 struct RPPicoFlashDriver {
     static constexpr FlashGeometry Geometry = {
         .pageSize   = FLASH_PAGE_SIZE,
         .sectorSize = FLASH_SECTOR_SIZE,
-        .blockSize  = FLASH_BLOCK_SIZE,
-        .totalSize  = TotalSize
+        .blockSize  = FLASH_BLOCK_SIZE
     };
 
+    size_t totalSize = 0;
+
+    void init(size_t totalSize = MEGABYTES(16)) {
+        this->totalSize = totalSize;
+    }
+
     bool isWithinMemoryBounds(size_t address, size_t size) {
-        return address + size <= Geometry.totalSize;
+        return address + size <= totalSize;
     }
 
     Status read(size_t address, uint8_t* data, size_t size) {
@@ -66,7 +70,7 @@ struct RPPicoFlashDriver {
         size_t sectorSize = Geometry.sectorSize;
         size_t sectorIdx = address / sectorSize;
 
-        if (sectorIdx * sectorSize + sectorSize > Geometry.totalSize) {
+        if (sectorIdx * sectorSize + sectorSize > totalSize) {
             return Status::OutOfBounds;
         }
 
@@ -77,7 +81,3 @@ struct RPPicoFlashDriver {
         return Status::Success;
     }
 };
-
-using PicoBoardFlashDriver = RPPicoFlashDriver<MEGABYTES(2)>;
-using Pico2BoardFlashDriver = RPPicoFlashDriver<MEGABYTES(4)>;
-using RP2354FlashDriver = RPPicoFlashDriver<MEGABYTES(2)>;

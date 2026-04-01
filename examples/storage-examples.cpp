@@ -21,11 +21,11 @@ struct ApplicationState {
 
 static constexpr size_t ApplicationStateSize = sizeof(ApplicationState);
 
-using SimulationDriver = MockFlashDriver<262144>;
+using SimulationDriver = MockFlashDriver;
 
 bool runRoundRobinExample(SimulationDriver& flashDriver,
     RoundRobinStorage<SimulationDriver>& calibrationStorage) {
-    auto calibrationPartition = Partition::forRegion<SimulationDriver>({
+    auto calibrationPartition = Partition::forRegion(SimulationDriver::Geometry, {
         .startSector = 0,
         .numSectors = 2
     });
@@ -76,7 +76,7 @@ void runRoundRobinPowerCycleExample(SimulationDriver& flashDriver) {
     printf("--- Reading Calibration Data After a Power Cycle ---\n");
 
     RoundRobinStorage<SimulationDriver> restoredStorage;
-    auto calibrationPartition = Partition::forRegion<SimulationDriver>({
+    auto calibrationPartition = Partition::forRegion(SimulationDriver::Geometry, {
         .startSector = 0,
         .numSectors = 2
     });
@@ -107,7 +107,7 @@ void runRoundRobinPowerCycleExample(SimulationDriver& flashDriver) {
 
 bool runEraseCountingExample(SimulationDriver& flashDriver,
     EraseCountingStorage<SimulationDriver>& state) {
-    auto statePartition = Partition::forRegion<SimulationDriver>({
+    auto statePartition = Partition::forRegion(SimulationDriver::Geometry, {
         .startSector = 2,
         .numSectors = 8
     });
@@ -156,7 +156,7 @@ void runEraseCountingPowerCycleExample(SimulationDriver& flashDriver) {
     printf("--- Reading Application State After a Power Cycle ---\n");
 
     EraseCountingStorage<SimulationDriver> restoredStorage;
-    auto statePartition = Partition::forRegion<SimulationDriver>({
+    auto statePartition = Partition::forRegion(SimulationDriver::Geometry, {
         .startSector = 2,
         .numSectors = 8
     });
