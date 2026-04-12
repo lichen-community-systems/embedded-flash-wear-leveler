@@ -4,6 +4,8 @@
 #include <cstdint>
 #include <cstring>
 
+namespace Tread {
+
 constexpr size_t MEGABYTES(size_t n) {
     return n * 1024 * 1024;
 }
@@ -514,3 +516,5 @@ public:
             ((offset + 1) % this->partition.region.numSectors);
     }
 };
+
+}  // namespace Tread

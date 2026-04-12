@@ -4,7 +4,9 @@
 #include <cstring>
 #include "hardware/flash.h"
 #include "hardware/sync.h"
-#include "flash-wear-leveler.hpp"
+#include "tread.hpp"
+
+namespace Tread {
 
 #define WITHOUT_INTERRUPTS(block)                                           \
     do {                                                                    \
@@ -77,3 +79,5 @@ struct RPPicoFlashDriver {
         return Status::Success;
     }
 };
+
+}

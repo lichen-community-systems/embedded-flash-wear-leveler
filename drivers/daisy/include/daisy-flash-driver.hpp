@@ -4,7 +4,9 @@
 #include <cstring>
 #include "stm32h7xx_hal.h"
 #include "per/qspi.h"
-#include "flash-wear-leveler.hpp"
+#include "tread.hpp"
+
+namespace Tread {
 
 using daisy::QSPIHandle;
 
@@ -103,3 +105,5 @@ struct DaisyFlashDriver {
 
 // Out-of-line definition for ODR-used Geometry
 constexpr FlashGeometry DaisyFlashDriver::Geometry;
+
+}

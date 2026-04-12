@@ -53,9 +53,9 @@ else()
     # We're running in the context of another build,
     # so add library target consistent of the core library and the pico driver.
 
-    add_library(embedded-flash-wear-leveler INTERFACE)
+    add_library(tread INTERFACE)
 
-    target_include_directories(embedded-flash-wear-leveler INTERFACE
+    target_include_directories(tread INTERFACE
         ${CMAKE_CURRENT_SOURCE_DIR}/../../include
         ${CMAKE_CURRENT_SOURCE_DIR}/include
     )

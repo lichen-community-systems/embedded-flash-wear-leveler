@@ -1,8 +1,10 @@
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
-#include "flash-wear-leveler.hpp"
+#include "tread.hpp"
 #include "mock-flash-driver.hpp"
+
+using namespace Tread;
 
 struct CalibrationData {
     float adcGain[8];

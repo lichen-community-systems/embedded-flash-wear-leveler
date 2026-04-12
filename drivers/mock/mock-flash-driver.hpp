@@ -4,7 +4,9 @@
 #include <cstdio>
 #include <cstring>
 #include <vector>
-#include "flash-wear-leveler.hpp"
+#include "tread.hpp"
+
+namespace Tread {
 
 struct MockFlashDriver {
     static constexpr FlashGeometry Geometry = {
@@ -86,3 +88,5 @@ struct MockFlashDriver {
         return Status::Success;
     }
 };
+
+}

@@ -10,6 +10,7 @@ using TestFlashDriver = TEST_FLASH_DRIVER;
 #else
 #include "mock-flash-driver.hpp"
 
+using namespace Tread;
 using TestFlashDriver = MockFlashDriver;
 
 static constexpr size_t TestRegionStartSector = 0;

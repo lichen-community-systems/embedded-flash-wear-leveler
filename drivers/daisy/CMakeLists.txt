@@ -27,9 +27,9 @@ else()
     # Consumed build: create interface library with include directories.
     # The consuming project is responsible for providing libDaisy headers.
 
-    add_library(embedded-flash-wear-leveler INTERFACE)
+    add_library(tread INTERFACE)
 
-    target_include_directories(embedded-flash-wear-leveler INTERFACE
+    target_include_directories(tread INTERFACE
         ${CMAKE_CURRENT_SOURCE_DIR}/../../include
         ${CMAKE_CURRENT_SOURCE_DIR}/include
     )

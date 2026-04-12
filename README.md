@@ -1,6 +1,6 @@
-# Embedded Flash Wear Leveler
+# Treading Lightly
 
-A portable header-only C++ library for wear leveling  NOR-based flash devices, designed for embedded platforms. This library is an experiment by Colin Clark and was created with extensive use of GLM-5.1.
+A portable header-only C++ library for wear leveling NOR-based flash devices, designed for embedded platforms. This library is an experiment by Colin Clark and was created with extensive use of GLM-5.1.
 
 Currently, the library supports two different strategies for wear leveling:
 
@@ -20,8 +20,10 @@ Currently, the library supports two different strategies for wear leveling:
 The library is available as a single header file. Copy it into your project alongside the driver for your platform. For example:
 
 ```cpp
-#include "flash-wear-leveler.hpp"
+#include "tread.hpp"
 #include "rp-pico-flash-driver.hpp"  // or daisy-flash-driver.hpp, or your own
+
+using namespace Tread;
 ```
 
 ### Building with CMake
@@ -29,8 +31,8 @@ The library is available as a single header file. Copy it into your project alon
 The library can also be linked with CMake-based projects. To do so, specify the platform-specific driver in your firmware's CMake build file:
 
 ```cmake
-add_subdirectory(lib/embedded-flash-wear-leveler/rp-pico)
-target_link_libraries(your-app PRIVATE embedded-flash-wear-leveler)
+add_subdirectory(lib/tread/rp-pico)
+target_link_libraries(your-app PRIVATE tread)
 ```
 
 ## Choosing a Flash Driver
@@ -79,7 +81,9 @@ Partition p = Partition::forRegion(MyFlashDriver::Geometry, {
 The round robin leveling stragegy writes data consecutively across the specified Partition's sectors. It's intended for calibration values, settings, or any data that changes rarely, where you generally might only allocate a few sectors to level a small amount of wear.
 
 ```cpp
-#include "flash-wear-leveler.hpp"
+#include "tread.hpp"
+
+using namespace Tread;
 
 MyFlashDriver flash;
 flash.init();
@@ -97,7 +101,9 @@ calibrationStorage.init(&flash, p);
 The erase-counting leveling strategy takes into account the erase count of each sector, choosing the sector with the lowest erase count. It breaks ties between sectors that have the same number of erases by overwriting the oldest data. EraseCountingStorage distributes wear more evenly across all sectors. It is intended to be used for user interface state, logs, or other data that changes frequently.
 
 ```cpp
-#include "flash-wear-leveler.hpp"
+#include "tread.hpp"
+
+using namespace Tread;
 
 MyFlashDriver flash;
 flash.init();
@@ -151,7 +157,7 @@ Any struct with the following interface will work:
 
 ```cpp
 struct MyFlashDriver {
-    static constexpr FlashGeometry Geometry = {
+    static constexpr Tread::FlashGeometry Geometry = {
         .pageSize   = 256,
         .sectorSize = 4096,
         .blockSize  = 65536
@@ -163,9 +169,9 @@ struct MyFlashDriver {
         this->totalSize = totalSize;
     }
 
-    Status read(size_t address, uint8_t* data, size_t size);
-    Status write(size_t address, const uint8_t* data, size_t size);
-    Status eraseSector(size_t address);
+    Tread::Status read(size_t address, uint8_t* data, size_t size);
+    Tread::Status write(size_t address, const uint8_t* data, size_t size);
+    Tread::Status eraseSector(size_t address);
 };
 ```
 

@@ -1,10 +1,11 @@
 #pragma once
 
-#include "flash-wear-leveler.hpp"
+#include "tread.hpp"
 #include <cstring>
 #include "unity.h"
 
 #include "test-driver-config.hpp"
+using namespace Tread;
 using RoundRobinTestStorage = RoundRobinStorage<TestFlashDriver>;
 
 void testRoundRobinInitValid(void) {

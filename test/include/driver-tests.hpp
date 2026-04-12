@@ -2,9 +2,11 @@
 
 #include <cstddef>
 #include <cstring>
-#include "flash-wear-leveler.hpp"
+#include "tread.hpp"
 #include "unity.h"
 #include "test-driver-config.hpp"
+
+using namespace Tread;
 
 void testDriverReadErasedFlash(void) {
     TestFlashDriver driver;
