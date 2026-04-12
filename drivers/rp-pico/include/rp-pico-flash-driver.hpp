@@ -4,8 +4,7 @@
 #include <cstring>
 #include "hardware/flash.h"
 #include "hardware/sync.h"
-#include "partition.hpp"
-#include "status.hpp"
+#include "flash-wear-leveler.hpp"
 
 #define WITHOUT_INTERRUPTS(block)                                           \
     do {                                                                    \
@@ -14,9 +13,6 @@
         restore_interrupts(_WITHOUT_INTERRUPTS_saved);                      \
     } while (0);
 
-constexpr size_t MEGABYTES(size_t n) {
-    return n * 1024 * 1024;
-}
 
 struct RPPicoFlashDriver {
     static constexpr FlashGeometry Geometry = {

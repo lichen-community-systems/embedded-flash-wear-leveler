@@ -2,7 +2,7 @@
 
 #include <cstddef>
 #include <cstring>
-#include "status.hpp"
+#include "flash-wear-leveler.hpp"
 #include "unity.h"
 #include "test-driver-config.hpp"
 

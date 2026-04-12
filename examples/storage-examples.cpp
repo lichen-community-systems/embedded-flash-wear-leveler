@@ -1,8 +1,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
-#include "round-robin-storage.hpp"
-#include "erase-counting-storage.hpp"
+#include "flash-wear-leveler.hpp"
 #include "mock-flash-driver.hpp"
 
 struct CalibrationData {

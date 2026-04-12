@@ -3,7 +3,7 @@
 #ifdef TEST_FLASH_DRIVER
 using TestFlashDriver = TEST_FLASH_DRIVER;
 
-// The platform test runner must define, before including test-runner.hpp:
+// The platform test runner must define these constants before including test-runner.hpp:
 //   static constexpr size_t TestRegionStartSector
 //   static constexpr size_t TestRegionNumSectors
 //   void initTestFlashDriver(TestFlashDriver& driver)

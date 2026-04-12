@@ -4,8 +4,7 @@
 #include <cstring>
 #include "stm32h7xx_hal.h"
 #include "per/qspi.h"
-#include "partition.hpp"
-#include "status.hpp"
+#include "flash-wear-leveler.hpp"
 
 using daisy::QSPIHandle;
 

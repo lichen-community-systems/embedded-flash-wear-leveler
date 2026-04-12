@@ -1,6 +1,6 @@
 # Embedded Flash Wear Leveler
 
-A portable header-only C++ library for wear leveling  NOR-based flash devices, designed for embedded platforms. This library is currently an experiment by Colin Clark and was created with extensive use of GLM-5.1.
+A portable header-only C++ library for wear leveling  NOR-based flash devices, designed for embedded platforms. This library is an experiment by Colin Clark and was created with extensive use of GLM-5.1.
 
 Currently, the library supports two different strategies for wear leveling:
 
@@ -9,15 +9,24 @@ Currently, the library supports two different strategies for wear leveling:
 
 ## Design Constraints
 
-* The maximum data size that can be stored is equal to the sector size of the flash memory minus 16 bytes for the leveling header. For flash memory that has 4KB sectors, this means the size of store data can be no larger than 4080 bytes.
+* The maximum data size that can be stored is equal to the sector size of the flash memory minus 16 bytes for the leveling header. For flash memory that has 4KB sectors, this means the size of stored data can be no larger than 4080 bytes.
 * By extension, this means that data cannot span multiple sectors.
 * Power loss prevention and bad block management is not implemented.
 
 ## Quick Start
 
+### Including in Your Project
+
+The library is available as a single header file. Copy it into your project alongside the driver for your platform. For example:
+
+```cpp
+#include "flash-wear-leveler.hpp"
+#include "rp-pico-flash-driver.hpp"  // or daisy-flash-driver.hpp, or your own
+```
+
 ### Building with CMake
 
-The library's can be linked with CMake-based projects. To do so, specify the platform-specific driver in your firmware's CMake build file:
+The library can also be linked with CMake-based projects. To do so, specify the platform-specific driver in your firmware's CMake build file:
 
 ```cmake
 add_subdirectory(lib/embedded-flash-wear-leveler/rp-pico)
@@ -26,7 +35,7 @@ target_link_libraries(your-app PRIVATE embedded-flash-wear-leveler)
 
 ## Choosing a Flash Driver
 
-There are currently two drivers supported: one that works on the [RP2040, RP2350, and RP2354 microcontrollers](https://www.raspberrypi.com/documentation/pico-sdk/), and another that runs on the [Daisy platform](https://github.com/electro-smith/libDaisy).
+There are currently two drivers supported: one for the [RP2040, RP2350, and RP2354 microcontrollers](https://www.raspberrypi.com/documentation/pico-sdk/), and another that runs on the [Daisy platform](https://github.com/electro-smith/libDaisy).
 
 ### RP2xxx
 
@@ -34,7 +43,7 @@ The ```RPPicoFlashDriver``` class is initialized with the total size of flash st
 
 ```cpp
 RPPicoFlashDriver flash;
-flash.init(8388608); // 8 MB of total flash
+flash.init(MEGABYTES(8));
 ```
 
 ### Daisy (Electro-Smith)
@@ -49,7 +58,7 @@ DaisySeed hw;
 hw.Init();
 
 DaisyFlashDriver flash;
-flash.init(&hw.qspi, 0x100000); // 1 MB (IS25LP080D)
+flash.init(&hw.qspi, MEGABYTES(1));
 ```
 
 ## Defining a Partition
@@ -70,7 +79,7 @@ Partition p = Partition::forRegion(MyFlashDriver::Geometry, {
 The round robin leveling stragegy writes data consecutively across the specified Partition's sectors. It's intended for calibration values, settings, or any data that changes rarely, where you generally might only allocate a few sectors to level a small amount of wear.
 
 ```cpp
-#include "round-robin-storage.hpp"
+#include "flash-wear-leveler.hpp"
 
 MyFlashDriver flash;
 flash.init();
@@ -88,7 +97,7 @@ calibrationStorage.init(&flash, p);
 The erase-counting leveling strategy takes into account the erase count of each sector, choosing the sector with the lowest erase count. It breaks ties between sectors that have the same number of erases by overwriting the oldest data. EraseCountingStorage distributes wear more evenly across all sectors. It is intended to be used for user interface state, logs, or other data that changes frequently.
 
 ```cpp
-#include "erase-counting-storage.hpp"
+#include "flash-wear-leveler.hpp"
 
 MyFlashDriver flash;
 flash.init();

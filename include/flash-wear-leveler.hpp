@@ -3,10 +3,117 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
-#include "status.hpp"
-#include "sector-header.hpp"
-#include "partition.hpp"
-#include "leveling-state.hpp"
+
+constexpr size_t MEGABYTES(size_t n) {
+    return n * 1024 * 1024;
+}
+
+enum class Status {
+    Success = 0,
+    InvalidArgument,
+    ReadError,
+    WriteError,
+    EraseError,
+    InvalidHeader,
+    ChecksumMismatch,
+    NoData,
+    DataSizeOutOfBounds,
+    DriverNotSpecified,
+    RegionTooSmall,
+    PageSizeTooSmall,
+    SectorSizeNotPageAligned,
+    WriteAddressNotPageAligned,
+    WriteSizeNotPageAligned,
+    OutOfBounds
+};
+
+struct FlashGeometry {
+    size_t pageSize;
+    size_t sectorSize;
+    size_t blockSize;
+};
+
+struct StorageRegion {
+    size_t startSector;
+    size_t numSectors;
+};
+
+struct Partition {
+    FlashGeometry geometry;
+    StorageRegion region;
+
+    size_t totalSize;
+    size_t sectorsPerBlock;
+    size_t pagesPerSector;
+
+    static Partition forRegion(FlashGeometry geometry, StorageRegion region) {
+        Partition p = {
+            .geometry = geometry,
+            .region = region,
+            .totalSize = region.numSectors * geometry.sectorSize,
+            .sectorsPerBlock = geometry.blockSize / geometry.sectorSize,
+            .pagesPerSector = geometry.sectorSize / geometry.pageSize
+        };
+
+        return p;
+    }
+};
+
+/**
+ * @brief Magic number to identify valid sector data
+ *
+ * An erased sector has all bits set to 1 (0xFF), so a non-0xFF magic
+ * value indicates the sector has been programmed.
+ */
+constexpr uint32_t SECTOR_MAGIC = 0x574C4653;  // "WLFS"
+
+/**
+ * @brief Header structure stored at the beginning of each used sector
+ *
+ * This structure is written once per sector-write operation and contains
+ * all metadata needed for wear leveling and data integrity.
+ *
+ * Memory layout (16 bytes total):
+ *   Offset 0-3: Magic number
+ *   Offset 4-5: Erase count (wraps at 65535)
+ *   Offset 6-7: Data length (max = sector_size - 16)
+ *   Offset 8-11: Sequence number (for finding newest data)
+ *   Offset 12-15: CRC32 checksum of data
+ */
+struct SectorHeader {
+    uint32_t magic;
+    uint16_t eraseCount;
+    uint16_t dataLength;
+    uint32_t sequenceNum;
+    uint32_t checksum;
+
+    /**
+     * @brief Checks if this header contains valid data
+     * @return true if the magic number matches and dataLength is reasonable
+     */
+    bool isValid(size_t maxDataSize) const {
+        return magic == SECTOR_MAGIC && dataLength <= maxDataSize;
+    }
+
+    /**
+     * @brief Checks if this sector has been erased and is empty.
+     * @return true if the magic number is 0xFFFFFFFF (erased flash)
+     */
+    bool isEmpty() const {
+        return magic == 0xFFFFFFFF;
+    }
+};
+
+// Ensure header size is as expected
+static_assert(sizeof(SectorHeader) == 16,
+    "SectorHeader must be exactly 16 bytes");
+
+struct LevelingState {
+    uint32_t activeSector = 0;
+    uint32_t currentSequence = 0;
+    uint32_t writeCount = 0;
+    uint32_t eraseCount = 0;
+};
 
 /**
  * @brief Calculates a CRC32 checksum
@@ -293,5 +400,117 @@ public:
         this->state.eraseCount++;
 
         return Status::Success;
+    }
+};
+
+/**
+ * @brief Wear leveling using erase-count-aware sector selection.
+ *
+ * Intended for data that changes frequently, such as UI state and logs.
+ * Picks the sector with the lowest erase count, breaking ties by
+ * choosing the oldest data (lowest sequence number). Distributes
+ * writes evenly across all sectors.
+ */
+template<typename TFlashDriver>
+class EraseCountingStorage : public LeveledStorage<TFlashDriver> {
+public:
+    Status write(const uint8_t* data, size_t size) {
+        if (size == 0 || size > this->maxDataSize) {
+            return Status::DataSizeOutOfBounds;
+        }
+
+        uint32_t target = selectSector();
+
+        return this->writeToSector(target, data, size);
+    }
+
+    Status read(uint8_t* data, size_t maxSize, size_t* bytesRead) {
+        return this->readAndVerify(this->state.activeSector, data, maxSize, bytesRead);
+    }
+
+    uint32_t selectSector() const {
+        uint32_t startSector = this->partition.region.startSector;
+        uint32_t numSectors = this->partition.region.numSectors;
+        uint32_t endSector = startSector + numSectors;
+
+        uint32_t best = startSector;
+        uint16_t lowestErase = 0xFFFF;
+        uint32_t oldestSeq = 0xFFFFFFFF;
+        bool first = true;
+
+        for (uint32_t i = startSector; i < endSector; i++) {
+            // Skip the active sector because erasing it
+            // before the new write succeeds would destroy
+            // the only valid copy of the data.
+            // However, this means that the first write to an
+            // empty partition always goes to the second sector,
+            // not the first.
+            if (i == this->state.activeSector) {
+                continue;
+            }
+
+            SectorHeader header;
+
+            if (this->readHeader(i, &header) == Status::Success) {
+                uint16_t ec = header.eraseCount;
+                uint32_t seq = header.sequenceNum;
+
+                if (header.isEmpty()) {
+                    ec = 0;
+                    seq = 0;
+                }
+
+                if (first) {
+                    lowestErase = ec;
+                    oldestSeq = seq;
+                    best = i;
+                    first = false;
+                } else {
+                    bool better = (ec < lowestErase) ||
+                        (ec == lowestErase && seq < oldestSeq);
+                    if (better) {
+                        lowestErase = ec;
+                        oldestSeq = seq;
+                        best = i;
+                    }
+                }
+            }
+        }
+
+        return best;
+    }
+};
+
+/**
+ * @brief Wear leveling using round-robin sector selection.
+ *
+ * Intended for data that changes infrequently, such as calibration values
+ * and settings. Each write targets the next sector in sequence, distributing
+ * erase counts evenly with minimal overhead.
+ */
+template<typename TFlashDriver>
+class RoundRobinStorage : public LeveledStorage<TFlashDriver> {
+public:
+    Status write(const uint8_t* data, size_t size) {
+        if (size == 0 || size > this->maxDataSize) {
+            return Status::DataSizeOutOfBounds;
+        }
+
+        uint32_t target = selectSector();
+
+        return this->writeToSector(target, data, size);
+    }
+
+    Status read(uint8_t* data, size_t maxSize, size_t* bytesRead) {
+        return this->readAndVerify(this->state.activeSector, data, maxSize,
+            bytesRead);
+    }
+
+    uint32_t selectSector() const {
+        uint32_t offset = this->state.activeSector -
+            this->partition.region.startSector;
+
+        return this->partition.region.startSector +
+            ((offset + 1) % this->partition.region.numSectors);
     }
 };

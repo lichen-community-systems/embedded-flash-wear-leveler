@@ -1,6 +1,6 @@
 #pragma once
 
-#include "erase-counting-storage.hpp"
+#include "flash-wear-leveler.hpp"
 #include <cstring>
 #include "unity.h"
 

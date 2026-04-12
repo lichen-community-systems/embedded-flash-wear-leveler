@@ -4,8 +4,7 @@
 #include <cstdio>
 #include <cstring>
 #include <vector>
-#include "partition.hpp"
-#include "status.hpp"
+#include "flash-wear-leveler.hpp"
 
 struct MockFlashDriver {
     static constexpr FlashGeometry Geometry = {
