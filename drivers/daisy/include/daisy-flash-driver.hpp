@@ -11,11 +11,7 @@ namespace Tread {
 using daisy::QSPIHandle;
 
 struct DaisyFlashDriver {
-    static constexpr FlashGeometry Geometry = {
-        .pageSize   = 256,
-        .sectorSize = 4096,
-        .blockSize  = 65536
-    };
+    static constexpr FlashGeometry Geometry = { 256, 4096, 65536 };
 
     QSPIHandle* qspi = nullptr;
     size_t totalSize = 0;

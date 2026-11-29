@@ -96,6 +96,20 @@ void testDriverReadRejectsOutOfBounds(void) {
     TEST_ASSERT_TRUE(s == Status::OutOfBounds);
 }
 
+void testCRC32StandardCheckValue(void) {
+    // CRC32 of "123456789" must produce the standard check value 0xCBF43926
+    const uint8_t checkInput[] = {
+        '1', '2', '3', '4', '5', '6', '7', '8', '9'
+    };
+    uint32_t crc = calculateCRC32(checkInput, sizeof(checkInput));
+    TEST_ASSERT_EQUAL_UINT32(0xCBF43926, crc);
+}
+
+void testCRC32EmptyInput(void) {
+    uint32_t crc = calculateCRC32(nullptr, 0);
+    TEST_ASSERT_EQUAL_UINT32(0x00000000, crc);
+}
+
 inline void runDriverTests(void) {
     RUN_TEST(testDriverReadErasedFlash);
     RUN_TEST(testDriverWriteAndRead);
@@ -103,4 +117,6 @@ inline void runDriverTests(void) {
     RUN_TEST(testDriverWriteRejectsUnalignedAddress);
     RUN_TEST(testDriverWriteRejectsUnalignedSize);
     RUN_TEST(testDriverReadRejectsOutOfBounds);
+    RUN_TEST(testCRC32StandardCheckValue);
+    RUN_TEST(testCRC32EmptyInput);
 }

@@ -1,5 +1,7 @@
 #pragma once
 
+using namespace Tread;
+
 #ifdef TEST_FLASH_DRIVER
 using TestFlashDriver = TEST_FLASH_DRIVER;
 
@@ -10,9 +12,7 @@ using TestFlashDriver = TEST_FLASH_DRIVER;
 #else
 #include "mock-flash-driver.hpp"
 
-using namespace Tread;
 using TestFlashDriver = MockFlashDriver;
-
 static constexpr size_t TestRegionStartSector = 0;
 static constexpr size_t TestRegionNumSectors = 64;
 

@@ -2,10 +2,10 @@
 
 #include "driver-tests.hpp"
 #include "round-robin-storage-tests.hpp"
-#include "erase-counting-storage-tests.hpp"
+#include "selector-tests.hpp"
 
 inline void runAllTests() {
     runDriverTests();
     runRoundRobinTests();
-    runEraseCountingTests();
+    runSelectorTests();
 }

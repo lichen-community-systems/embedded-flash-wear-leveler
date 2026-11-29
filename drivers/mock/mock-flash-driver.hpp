@@ -9,11 +9,7 @@
 namespace Tread {
 
 struct MockFlashDriver {
-    static constexpr FlashGeometry Geometry = {
-        .pageSize   = 256,
-        .sectorSize = 4096,
-        .blockSize  = 65536
-    };
+    static constexpr FlashGeometry Geometry = { 256, 4096, 65536 };
 
     size_t totalSize = 0;
     std::vector<uint8_t> buffer;

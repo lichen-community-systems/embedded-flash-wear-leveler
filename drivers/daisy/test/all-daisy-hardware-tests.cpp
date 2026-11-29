@@ -1,6 +1,8 @@
 #include "daisy_seed.h"
 #include "daisy-flash-driver.hpp"
 
+using namespace Tread;
+
 // Semihosting output via STLink debug probe (ARM BKPT #0xAB).
 // Buffers output and flushes once per line to minimize halt-resume overhead.
 // Each BKPT costs ~30ms of OpenOCD polling, so buffering is essential.

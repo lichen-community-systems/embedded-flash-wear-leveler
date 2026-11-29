@@ -18,9 +18,7 @@ namespace Tread {
 
 struct RPPicoFlashDriver {
     static constexpr FlashGeometry Geometry = {
-        .pageSize   = FLASH_PAGE_SIZE,
-        .sectorSize = FLASH_SECTOR_SIZE,
-        .blockSize  = FLASH_BLOCK_SIZE
+        FLASH_PAGE_SIZE, FLASH_SECTOR_SIZE, FLASH_BLOCK_SIZE
     };
 
     size_t totalSize = 0;

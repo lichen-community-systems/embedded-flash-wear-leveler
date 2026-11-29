@@ -4,6 +4,8 @@
 #include "hardware/flash.h"
 #include "rp-pico-flash-driver.hpp"
 
+using namespace Tread;
+
 // Pico 2 W has 4 MB flash. Use the last 16 sectors (64 KB) for testing.
 static constexpr size_t PicoTestFlashSize = MEGABYTES(4);
 static constexpr size_t PicoTestNumSectors = 16;
