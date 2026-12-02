@@ -1,3 +1,6 @@
+// Copyright 2026, Lichen Community Systems Worker Cooperative Canada
+// SPDX-License-Identifier: MIT
+
 #pragma once
 
 using namespace Tread;

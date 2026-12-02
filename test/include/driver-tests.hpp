@@ -1,3 +1,6 @@
+// Copyright 2026, Lichen Community Systems Worker Cooperative Canada
+// SPDX-License-Identifier: MIT
+
 #pragma once
 
 #include <cstddef>
@@ -96,6 +99,14 @@ void testDriverReadRejectsOutOfBounds(void) {
     TEST_ASSERT_TRUE(s == Status::OutOfBounds);
 }
 
+void testDriverEraseRejectsUnalignedAddress(void) {
+    TestFlashDriver driver;
+    initTestFlashDriver(driver);
+
+    Status s = driver.eraseSector(TestRegionStartAddress + 1);
+    TEST_ASSERT_TRUE(s == Status::EraseAddressNotSectorAligned);
+}
+
 void testCRC32StandardCheckValue(void) {
     // CRC32 of "123456789" must produce the standard check value 0xCBF43926
     const uint8_t checkInput[] = {
@@ -117,6 +128,7 @@ inline void runDriverTests(void) {
     RUN_TEST(testDriverWriteRejectsUnalignedAddress);
     RUN_TEST(testDriverWriteRejectsUnalignedSize);
     RUN_TEST(testDriverReadRejectsOutOfBounds);
+    RUN_TEST(testDriverEraseRejectsUnalignedAddress);
     RUN_TEST(testCRC32StandardCheckValue);
     RUN_TEST(testCRC32EmptyInput);
 }

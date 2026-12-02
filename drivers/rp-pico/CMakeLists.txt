@@ -26,23 +26,27 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
 
     pico_sdk_init()
 
+    add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../../test/lib/on-device-testing on-device-testing)
+
     add_executable(${NAME}
         test/all-pico-hardware-tests.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/../../test/lib/unity/unity.c
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../test/lib/unity/src/unity.c
     )
 
     target_include_directories(${NAME} PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/../../include
         ${CMAKE_CURRENT_SOURCE_DIR}/include
-        ${CMAKE_CURRENT_SOURCE_DIR}/test/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../test/include
-        ${CMAKE_CURRENT_SOURCE_DIR}/../../test/lib/unity
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../examples
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../test/lib/unity/src
     )
 
     target_link_libraries(${NAME}
         pico_stdlib
         hardware_flash
+        pico_flash
         pico_cyw43_arch_none
+        on_device_testing_pico
     )
 
     pico_add_extra_outputs(${NAME})
@@ -58,5 +62,10 @@ else()
     target_include_directories(tread INTERFACE
         ${CMAKE_CURRENT_SOURCE_DIR}/../../include
         ${CMAKE_CURRENT_SOURCE_DIR}/include
+    )
+
+    target_link_libraries(tread INTERFACE
+        hardware_flash
+        pico_flash
     )
 endif()

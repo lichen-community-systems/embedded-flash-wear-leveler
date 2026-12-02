@@ -1,3 +1,6 @@
+// Copyright 2026, Lichen Community Systems Worker Cooperative Canada
+// SPDX-License-Identifier: MIT
+
 #pragma once
 
 #include <cstddef>
@@ -70,9 +73,12 @@ struct DaisyFlashDriver {
 
     Status eraseSector(size_t address) {
         size_t sectorSize = Geometry.sectorSize;
-        size_t sectorIdx = address / sectorSize;
 
-        if (sectorIdx * sectorSize + sectorSize > totalSize) {
+        if (address % sectorSize != 0) {
+            return Status::EraseAddressNotSectorAligned;
+        }
+
+        if (!isWithinMemoryBounds(address, sectorSize)) {
             return Status::OutOfBounds;
         }
 

@@ -1,3 +1,6 @@
+// Copyright 2026, Lichen Community Systems Worker Cooperative Canada
+// SPDX-License-Identifier: MIT
+
 #pragma once
 
 #include "tread.hpp"
@@ -5,6 +8,8 @@
 #include "unity.h"
 
 #include "test-driver-config.hpp"
+#include "test-helpers.hpp"
+#include "fault-injecting-driver.hpp"
 using namespace Tread;
 
 static constexpr size_t RRStartSector = TestRegionStartSector;
@@ -51,32 +56,26 @@ void testRoundRobinAlternation(void) {
     Status status = storage.init(&driver);
     TEST_ASSERT_TRUE(status == Status::Success);
 
-    uint8_t data[10] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
+    // A full-size record fills a sector, so every write moves to the other sector.
+    static uint8_t data[RoundRobin2::maxDataSize];
 
-    // First write: active is sector 0, so write goes to sector 1
+    // First write: there is no active record, so the write goes to the sector after the first.
+    data[0] = 1;
     status = storage.write(data, sizeof(data));
     TEST_ASSERT_TRUE(status == Status::Success);
     TEST_ASSERT_EQUAL_UINT(RRStartSector + 1, storage.state.activeSector);
 
-    // Second write: active is 1, so write goes to sector 0
+    data[0] = 2;
     status = storage.write(data, sizeof(data));
     TEST_ASSERT_TRUE(status == Status::Success);
     TEST_ASSERT_EQUAL_UINT(RRStartSector + 0, storage.state.activeSector);
 
-    // Third write: active is 0, back to sector 1
+    data[0] = 3;
     status = storage.write(data, sizeof(data));
     TEST_ASSERT_TRUE(status == Status::Success);
     TEST_ASSERT_EQUAL_UINT(RRStartSector + 1, storage.state.activeSector);
 
-    // Verify erase counts are balanced (sector 1 has one more write)
-    uint16_t eraseCount = 0;
-    status = storage.getSectorEraseCount(RRStartSector + 0, &eraseCount);
-    TEST_ASSERT_TRUE(status == Status::Success);
-    TEST_ASSERT_EQUAL_UINT(1, eraseCount);
-
-    status = storage.getSectorEraseCount(RRStartSector + 1, &eraseCount);
-    TEST_ASSERT_TRUE(status == Status::Success);
-    TEST_ASSERT_EQUAL_UINT(2, eraseCount);
+    TEST_ASSERT_EQUAL_UINT(3, storage.state.eraseCount);
 }
 
 void testRoundRobinDataTooLarge(void) {
@@ -86,7 +85,7 @@ void testRoundRobinDataTooLarge(void) {
     Status status = storage.init(&driver);
     TEST_ASSERT_TRUE(status == Status::Success);
 
-    uint8_t largeData[5000] = {0};
+    static uint8_t largeData[RoundRobin2::maxDataSize + 1] = {0};
     status = storage.write(largeData, sizeof(largeData));
     TEST_ASSERT_TRUE(status == Status::DataSizeOutOfBounds);
 }
@@ -100,8 +99,8 @@ void testRoundRobinEmptyFlashReadFails(void) {
 
     uint8_t buffer[100];
     status = storage.read(buffer, sizeof(buffer), nullptr);
-    TEST_ASSERT_TRUE(status == Status::InvalidHeader);
-    TEST_ASSERT_EQUAL_UINT(0, storage.state.currentSequence);
+    TEST_ASSERT_TRUE(status == Status::NoData);
+    TEST_ASSERT_FALSE(storage.state.hasActiveRecord);
 }
 
 void testRoundRobinPersistenceAcrossReinit(void) {
@@ -135,21 +134,17 @@ void testRoundRobinMultipleSectors(void) {
     Status status = storage.init(&driver);
     TEST_ASSERT_TRUE(status == Status::Success);
 
-    uint8_t data[10] = {0};
-    // With 4 sectors, writes should cycle through all of them
-    for (int i = 0; i < 8; i++) {
-        data[0] = (uint8_t)i;
+    // Full-size records cycle through all four sectors.
+    static uint8_t data[RoundRobin4::maxDataSize];
+    for (size_t i = 0; i < 8; i++) {
+        data[0] = (uint8_t) i;
         status = storage.write(data, sizeof(data));
         TEST_ASSERT_TRUE(status == Status::Success);
+        TEST_ASSERT_EQUAL_UINT(RRStartSector + (i + 1) % 4,
+            storage.state.activeSector);
     }
 
-    // Each sector should have been erased exactly 2 times
-    for (int i = 0; i < 4; i++) {
-        uint16_t eraseCount;
-        Status status = storage.getSectorEraseCount(RRStartSector + i, &eraseCount);
-        TEST_ASSERT_TRUE(status == Status::Success);
-        TEST_ASSERT_EQUAL_UINT(2, eraseCount);
-    }
+    TEST_ASSERT_EQUAL_UINT(8, storage.state.eraseCount);
 }
 
 void testRoundRobinChecksumValidation(void) {
@@ -168,17 +163,20 @@ void testRoundRobinChecksumValidation(void) {
     status = storage.write(data, sizeof(data));
     TEST_ASSERT_TRUE(status == Status::Success);
 
-    // Read back and verify integrity
+    size_t payloadAddress = storage.recordAddress(storage.state.activeSector,
+        storage.state.activePage) + RoundRobin2::headerSize;
+    TEST_ASSERT_TRUE(clearTestByte(driver, payloadAddress + 10)
+        == Status::Success);
+
     uint8_t readData[100];
     status = storage.read(readData, sizeof(readData), nullptr);
-    TEST_ASSERT_TRUE(status == Status::Success);
-    TEST_ASSERT_EQUAL_MEMORY(data, readData, sizeof(data));
+    TEST_ASSERT_TRUE(status == Status::ChecksumMismatch);
 }
 
 void testRoundRobinWriteDataSpanningMultiplePages(void) {
     // Data size is 300 bytes, larger than one page.
-    // The first page holds 240 bytes of data,
-    // which leaves a 60-byte remainder.
+    // The first page contains 236 bytes of data,
+    // which leaves a 64-byte remainder.
     TestFlashDriver driver;
     initTestFlashDriver(driver);
     RoundRobin2 storage;
@@ -200,46 +198,19 @@ void testRoundRobinSequenceNumberWraparoundRecovery(void) {
     TestFlashDriver driver;
     initTestFlashDriver(driver);
 
-    // Manually write two sector headers simulating a wraparound:
-    //   Sector 0: seq = 0xFFFFFFFF  (last write before wraparound)
-    //   Sector 1: seq = 0x00000001  (first write after wraparound, the newer one)
-    const size_t sectorSize = TestFlashDriver::Geometry.sectorSize;
+    // Sector 0 contains the last record before the sequence number wraps around.
+    // Sector 1 contains the first record after it, which is the newer one.
+    uint8_t oldData[4] = {0xAA, 0xBB, 0xCC, 0xDD};
+    uint8_t newData[4] = {0x11, 0x22, 0x33, 0x44};
+    TEST_ASSERT_TRUE(programTestRecord(driver, RRStartSector + 0, 0,
+        0xFFFFFFFF, oldData, sizeof(oldData)) == Status::Success);
+    TEST_ASSERT_TRUE(programTestRecord(driver, RRStartSector + 1, 0,
+        0x00000001, newData, sizeof(newData)) == Status::Success);
 
-    SectorHeader oldHeader = {};
-    oldHeader.magic       = SECTOR_MAGIC;
-    oldHeader.eraseCount  = 5;
-    oldHeader.dataLength  = 4;
-    oldHeader.sequenceNum = 0xFFFFFFFF;
-    uint8_t oldData[4]    = {0xAA, 0xBB, 0xCC, 0xDD};
-    oldHeader.checksum    = calculateCRC32(oldData, 4);
-
-    SectorHeader newHeader = {};
-    newHeader.magic       = SECTOR_MAGIC;
-    newHeader.eraseCount  = 5;
-    newHeader.dataLength  = 4;
-    newHeader.sequenceNum = 0x00000001;
-    uint8_t newData[4]    = {0x11, 0x22, 0x33, 0x44};
-    newHeader.checksum    = calculateCRC32(newData, 4);
-
-    // Write both headers + their data directly into flash.
-    uint8_t page[TestFlashDriver::Geometry.pageSize];
-    memset(page, 0xFF, sizeof(page));
-    memcpy(page, &oldHeader, sizeof(SectorHeader));
-    memcpy(page + sizeof(SectorHeader), oldData, 4);
-    driver.write(TestRegionStartAddress + 0 * sectorSize, page, sizeof(page));
-
-    memset(page, 0xFF, sizeof(page));
-    memcpy(page, &newHeader, sizeof(SectorHeader));
-    memcpy(page + sizeof(SectorHeader), newData, 4);
-    driver.write(TestRegionStartAddress + 1 * sectorSize, page, sizeof(page));
-
-    // Init should identify sector 1 (seq=1 post-wrap) as the active sector.
     RoundRobin2 storage;
     TEST_ASSERT_TRUE(storage.init(&driver) == Status::Success);
-
-    // Without the fix, findActiveSector picks sector 0 (0xFFFFFFFF > 0x1).
-    // With the fix it correctly picks sector 1.
     TEST_ASSERT_EQUAL_UINT(RRStartSector + 1, storage.state.activeSector);
+    TEST_ASSERT_EQUAL_UINT32(2, storage.state.nextSequence);
 
     uint8_t readData[4] = {0};
     size_t bytesRead = 0;
@@ -247,69 +218,179 @@ void testRoundRobinSequenceNumberWraparoundRecovery(void) {
     TEST_ASSERT_EQUAL_MEMORY(newData, readData, 4);
 }
 
-void testRoundRobinEraseCountSaturatesAtMax(void) {
-    TestFlashDriver driver;
-    initTestFlashDriver(driver);
-
-    // Inject a sector already at the maximum count
-    const size_t sectorSize = TestFlashDriver::Geometry.sectorSize;
-    uint8_t data[4] = {0x01, 0x02, 0x03, 0x04};
-    uint8_t page[TestFlashDriver::Geometry.pageSize];
-
-    SectorHeader h = {};
-    h.magic = SECTOR_MAGIC;
-    h.eraseCount = 0xFFFF;
-    h.dataLength = 4;
-    h.sequenceNum = 1;
-    h.checksum = calculateCRC32(data, 4);
-
-    memset(page, 0xFF, sizeof(page));
-    memcpy(page, &h, sizeof(SectorHeader));
-    memcpy(page + sizeof(SectorHeader), data, 4);
-    driver.write(TestRegionStartAddress + 0 * sectorSize, page, sizeof(page));
-
-    RoundRobin2 storage;
-    TEST_ASSERT_TRUE(storage.init(&driver) == Status::Success);
-
-    // Force a write to sector 0 by making it the active sector
-    // and having selectSector return sector 0's neighbour, then writing again
-    uint8_t writeData[4] = {0xAA, 0xBB, 0xCC, 0xDD};
-    storage.write(writeData, sizeof(writeData));  // writes to sector 1
-    storage.write(writeData, sizeof(writeData));  // writes back to sector 0
-
-    // Sector 0's count must have saturated, not wrapped to 0
-    uint16_t eraseCount = 0;
-    Status status = storage.getSectorEraseCount(RRStartSector + 0, &eraseCount);
-    TEST_ASSERT_TRUE(status == Status::Success);
-    TEST_ASSERT_EQUAL_UINT(0xFFFF, eraseCount);
-}
-
-void testRoundRobinCacheMatchesFlashAfterWrites(void) {
+void testRoundRobinSummariesMatchFlashAfterWrites(void) {
     TestFlashDriver driver;
     initTestFlashDriver(driver);
     RoundRobin4 storage;
     TEST_ASSERT_TRUE(storage.init(&driver) == Status::Success);
 
-    uint8_t data[10] = {0};
-    for (int i = 0; i < 8; i++) {
-        data[0] = (uint8_t)i;
-        storage.write(data, sizeof(data));
+    static uint8_t data[1000] = {0};
+    for (size_t i = 0; i < 24; i++) {
+        data[0] = (uint8_t) i;
+        size_t size = 100 + (i * 150) % 900;
+        TEST_ASSERT_TRUE(storage.write(data, size) == Status::Success);
     }
 
-    // Verify all cache entries match flash
-    for (int i = 0; i < 4; i++) {
-        size_t sectorIdx = RRStartSector + i;
-        size_t cacheIdx = sectorIdx - RRStartSector;
-        const SectorHeader& cached = storage.sectorCache[cacheIdx];
+    // A fresh scan of the flash must produce the same summaries and state.
+    RoundRobin4 rescanned;
+    TEST_ASSERT_TRUE(rescanned.init(&driver) == Status::Success);
 
-        SectorHeader header;
-        storage.readHeader(sectorIdx, &header);
+    for (size_t i = 0; i < 4; i++) {
+        TEST_ASSERT_EQUAL(storage.sectors[i].hasRecords,
+            rescanned.sectors[i].hasRecords);
+        TEST_ASSERT_EQUAL_UINT32(storage.sectors[i].newestSequence,
+            rescanned.sectors[i].newestSequence);
+        TEST_ASSERT_EQUAL_UINT(storage.sectors[i].nextFreePage,
+            rescanned.sectors[i].nextFreePage);
+    }
 
-        if (header.isValid(storage.maxDataSize)) {
-            TEST_ASSERT_TRUE(cached.isValid(storage.maxDataSize));
-            TEST_ASSERT_EQUAL_UINT16(header.eraseCount, cached.eraseCount);
-            TEST_ASSERT_EQUAL_UINT32(header.sequenceNum, cached.sequenceNum);
-        }
+    TEST_ASSERT_EQUAL_UINT(storage.state.activeSector,
+        rescanned.state.activeSector);
+    TEST_ASSERT_EQUAL_UINT(storage.state.activePage,
+        rescanned.state.activePage);
+    TEST_ASSERT_EQUAL_UINT32(storage.state.nextSequence,
+        rescanned.state.nextSequence);
+}
+
+void testRoundRobinSmallWritesAppendToActiveSector(void) {
+    TestFlashDriver driver;
+    initTestFlashDriver(driver);
+    RoundRobin2 storage;
+    TEST_ASSERT_TRUE(storage.init(&driver) == Status::Success);
+
+    uint8_t first[10] = {1};
+    uint8_t second[10] = {2};
+    TEST_ASSERT_TRUE(storage.write(first, sizeof(first)) == Status::Success);
+    size_t firstSector = storage.state.activeSector;
+    TEST_ASSERT_TRUE(storage.write(second, sizeof(second)) == Status::Success);
+
+    TEST_ASSERT_EQUAL_UINT(firstSector, storage.state.activeSector);
+    TEST_ASSERT_EQUAL_UINT(1, storage.state.eraseCount);
+
+    uint8_t readData[10] = {0};
+    TEST_ASSERT_TRUE(storage.read(readData, sizeof(readData), nullptr) == Status::Success);
+    TEST_ASSERT_EQUAL_MEMORY(second, readData, sizeof(second));
+}
+
+void testRoundRobinReadBeforeInitReturnsNotInitialized(void) {
+    RoundRobin2 storage;
+    uint8_t buffer[10];
+    size_t bytesRead = 99;
+
+    TEST_ASSERT_TRUE(storage.read(buffer, sizeof(buffer), &bytesRead)
+        == Status::NotInitialized);
+    TEST_ASSERT_EQUAL_UINT(0, bytesRead);
+}
+
+void testRoundRobinReadIntoSmallBufferReturnsBufferTooSmall(void) {
+    TestFlashDriver driver;
+    initTestFlashDriver(driver);
+    RoundRobin2 storage;
+    TEST_ASSERT_TRUE(storage.init(&driver) == Status::Success);
+
+    uint8_t data[100] = {1};
+    TEST_ASSERT_TRUE(storage.write(data, sizeof(data)) == Status::Success);
+
+    uint8_t readData[50];
+    size_t bytesRead = 99;
+    TEST_ASSERT_TRUE(storage.read(readData, sizeof(readData), &bytesRead)
+        == Status::BufferTooSmall);
+    TEST_ASSERT_EQUAL_UINT(0, bytesRead);
+    TEST_ASSERT_EQUAL_UINT32(sizeof(data), storage.state.activeRecord.length);
+}
+
+void testRoundRobinUnchangedDataIsNotRewritten(void) {
+    TestFlashDriver driver;
+    initTestFlashDriver(driver);
+    RoundRobin2 storage;
+    TEST_ASSERT_TRUE(storage.init(&driver) == Status::Success);
+
+    uint8_t data[100] = {1, 2, 3};
+    TEST_ASSERT_TRUE(storage.write(data, sizeof(data)) == Status::Success);
+    size_t activePage = storage.state.activePage;
+    uint32_t sequence = storage.state.activeRecord.sequence;
+
+    TEST_ASSERT_TRUE(storage.write(data, sizeof(data)) == Status::Success);
+    TEST_ASSERT_EQUAL_UINT(1, storage.state.writeCount);
+    TEST_ASSERT_EQUAL_UINT(activePage, storage.state.activePage);
+    TEST_ASSERT_EQUAL_UINT32(sequence, storage.state.activeRecord.sequence);
+}
+
+void testRoundRobinLargeRecordUsesThreeDriverWrites(void) {
+    TestFlashDriver flash;
+    initTestFlashDriver(flash);
+    FaultInjectingDriver<TestFlashDriver> driver;
+    driver.flash = &flash;
+    LeveledStorage<FaultInjectingDriver<TestFlashDriver>, RRStartSector, 2>
+        storage;
+    TEST_ASSERT_TRUE(storage.init(&driver) == Status::Success);
+
+    // The record needs a first page, a run of full pages, and a partial last page.
+    static uint8_t data[4000];
+    for (size_t i = 0; i < sizeof(data); i++) {
+        data[i] = (uint8_t) i;
+    }
+
+    TEST_ASSERT_TRUE(storage.write(data, sizeof(data)) == Status::Success);
+    TEST_ASSERT_EQUAL_INT(3, driver.writeCalls);
+    TEST_ASSERT_EQUAL_INT(1, driver.eraseCalls);
+
+    static uint8_t readData[4000];
+    TEST_ASSERT_TRUE(storage.read(readData, sizeof(readData), nullptr)
+        == Status::Success);
+    TEST_ASSERT_EQUAL_MEMORY(data, readData, sizeof(data));
+}
+
+struct ConstantTestData {
+    uint8_t bytes[600];
+};
+
+constexpr ConstantTestData makeConstantTestData() {
+    ConstantTestData data = {};
+
+    for (size_t i = 0; i < sizeof(data.bytes); i++) {
+        data.bytes[i] = (uint8_t) (i * 7 + 3);
+    }
+
+    return data;
+}
+
+// On microcontrollers, constant data is stored in flash. The record includes a full page that the library passes to the driver directly.
+static constexpr ConstantTestData constantTestData = makeConstantTestData();
+
+void testRoundRobinWriteFromConstantData(void) {
+    TestFlashDriver driver;
+    initTestFlashDriver(driver);
+    RoundRobin2 storage;
+    TEST_ASSERT_TRUE(storage.init(&driver) == Status::Success);
+
+    TEST_ASSERT_TRUE(storage.write(constantTestData.bytes,
+        sizeof(constantTestData.bytes)) == Status::Success);
+
+    uint8_t readData[sizeof(constantTestData.bytes)];
+    TEST_ASSERT_TRUE(storage.read(readData, sizeof(readData), nullptr)
+        == Status::Success);
+    TEST_ASSERT_EQUAL_MEMORY(constantTestData.bytes, readData,
+        sizeof(readData));
+}
+
+void testRoundRobinReinitAfterEraseClearsState(void) {
+    TestFlashDriver driver;
+    initTestFlashDriver(driver);
+    RoundRobin2 storage;
+    TEST_ASSERT_TRUE(storage.init(&driver) == Status::Success);
+
+    uint8_t data[10] = {1};
+    TEST_ASSERT_TRUE(storage.write(data, sizeof(data)) == Status::Success);
+
+    initTestFlashDriver(driver);
+    TEST_ASSERT_TRUE(storage.init(&driver) == Status::Success);
+    TEST_ASSERT_FALSE(storage.state.hasActiveRecord);
+    TEST_ASSERT_EQUAL_UINT32(1, storage.state.nextSequence);
+    TEST_ASSERT_EQUAL_UINT(0, storage.state.writeCount);
+
+    for (size_t i = 0; i < 2; i++) {
+        TEST_ASSERT_FALSE(storage.sectors[i].hasRecords);
     }
 }
 
@@ -324,6 +405,12 @@ inline void runRoundRobinTests(void) {
     RUN_TEST(testRoundRobinChecksumValidation);
     RUN_TEST(testRoundRobinWriteDataSpanningMultiplePages);
     RUN_TEST(testRoundRobinSequenceNumberWraparoundRecovery);
-    RUN_TEST(testRoundRobinEraseCountSaturatesAtMax);
-    RUN_TEST(testRoundRobinCacheMatchesFlashAfterWrites);
+    RUN_TEST(testRoundRobinSummariesMatchFlashAfterWrites);
+    RUN_TEST(testRoundRobinSmallWritesAppendToActiveSector);
+    RUN_TEST(testRoundRobinReadBeforeInitReturnsNotInitialized);
+    RUN_TEST(testRoundRobinReadIntoSmallBufferReturnsBufferTooSmall);
+    RUN_TEST(testRoundRobinUnchangedDataIsNotRewritten);
+    RUN_TEST(testRoundRobinLargeRecordUsesThreeDriverWrites);
+    RUN_TEST(testRoundRobinWriteFromConstantData);
+    RUN_TEST(testRoundRobinReinitAfterEraseClearsState);
 }

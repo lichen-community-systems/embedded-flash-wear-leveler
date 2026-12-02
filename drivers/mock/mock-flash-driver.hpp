@@ -1,3 +1,6 @@
+// Copyright 2026, Lichen Community Systems Worker Cooperative Canada
+// SPDX-License-Identifier: MIT
+
 #pragma once
 
 #include <cstddef>
@@ -13,7 +16,6 @@ struct MockFlashDriver {
 
     size_t totalSize = 0;
     std::vector<uint8_t> buffer;
-    int readErrorsToInject = 0;
 
     void init(size_t totalSize = 262144) {
         this->totalSize = totalSize;
@@ -24,20 +26,9 @@ struct MockFlashDriver {
         return address + size <= totalSize;
     }
 
-    void injectReadErrors(int count = 1) {
-        readErrorsToInject = count;
-    }
-
-
     Status read(size_t address, uint8_t* data, size_t size) {
         if (!isWithinMemoryBounds(address, size)) {
             return Status::OutOfBounds;
-        }
-
-        if (readErrorsToInject > 0) {
-            readErrorsToInject--;
-
-            return Status::ReadError;
         }
 
         std::memcpy(data, buffer.data() + address, size);
@@ -67,13 +58,16 @@ struct MockFlashDriver {
 
     Status eraseSector(size_t address) {
         size_t sectorSize = Geometry.sectorSize;
-        size_t sectorIdx = address / sectorSize;
 
-        if (sectorIdx * sectorSize + sectorSize > totalSize) {
+        if (address % sectorSize != 0) {
+            return Status::EraseAddressNotSectorAligned;
+        }
+
+        if (!isWithinMemoryBounds(address, sectorSize)) {
             return Status::OutOfBounds;
         }
 
-        std::memset(buffer.data() + sectorIdx * sectorSize, 0xFF, sectorSize);
+        std::memset(buffer.data() + address, 0xFF, sectorSize);
 
         return Status::Success;
     }

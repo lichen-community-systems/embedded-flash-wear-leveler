@@ -1,3 +1,6 @@
+// Copyright 2026, Lichen Community Systems Worker Cooperative Canada
+// SPDX-License-Identifier: MIT
+
 #include <cstdint>
 #include <cstdio>
 #include "pico/stdlib.h"
@@ -6,7 +9,7 @@
 
 using namespace Tread;
 
-// Pico 2 W has 4 MB flash. Use the last 16 sectors (64 KB) for testing.
+// The tests use the last 16 sectors (64 KB) of the first 4 MB of flash.
 static constexpr size_t PicoTestFlashSize = MEGABYTES(4);
 static constexpr size_t PicoTestNumSectors = 16;
 static constexpr size_t PicoTestStartSector =
@@ -27,7 +30,7 @@ inline void initTestFlashDriver(RPPicoFlashDriver& driver) {
 
 #include "unity.h"
 #include "test-runner.hpp"
-#include "led.hpp"
+#include "pico-test-runner.hpp"
 
 void setUp(void) {
     stdio_flush();
@@ -37,32 +40,19 @@ void tearDown(void) {
     stdio_flush();
 }
 
-int main() {
-    stdio_init_all();
-
-    LED led;
-    led.init();
-
-    // Wait for USB CDC to enumerate and the host to open the port.
-    sleep_ms(3000);
-
+/**
+ * @brief Runs every test.
+ *
+ * @return the number of failed tests
+ */
+int runTests() {
     UNITY_BEGIN();
-
     runAllTests();
 
-    int result = UNITY_END();
+    return UNITY_END();
+}
 
-    // LED steadily on if the tests passed.
-    led.set(result == 0);
-
-    while (true) {
-        sleep_ms(100);
-
-        // Blink if there were test failures.
-        if (result != 0) {
-            led.toggle();
-        }
-    }
-
-    return result;
+int main() {
+    stdio_init_all();
+    OnDeviceTesting::runPicoTests(runTests);
 }

@@ -1,3 +1,6 @@
+// Copyright 2026, Lichen Community Systems Worker Cooperative Canada
+// SPDX-License-Identifier: MIT
+
 #include <cstdio>
 #include <cstdlib>
 #include "tread.hpp"
@@ -50,8 +53,10 @@ bool runWriteExample(SimulationDriver& flashDriver,
     }
 
     printf("Completed 10 updates.\n");
-    printf("Active sector: %u\n", storage.state.activeSector);
-    printf("Current sequence: %u\n\n", storage.state.currentSequence);
+    printf("Active sector: %zu, page %zu\n", storage.state.activeSector,
+        storage.state.activePage);
+    printf("Current sequence: %u\n", storage.state.activeRecord.sequence);
+    printf("Sectors erased: %u\n\n", storage.state.eraseCount);
 
     return true;
 }
@@ -76,22 +81,27 @@ void runPowerCycleExample(SimulationDriver& flashDriver) {
         return;
     }
 
-    printf("Read back %zu bytes from sector %u (sequence %u)\n",
+    printf("Read back %zu bytes from sector %zu (sequence %u)\n",
         bytesRead, restoredStorage.state.activeSector,
-        restoredStorage.state.currentSequence);
+        restoredStorage.state.activeRecord.sequence);
     printf("  adcGain[0]: %f\n", lastStoredData.adcGain[0]);
     printf("  tempCoeff:  %f\n", lastStoredData.tempCoeff);
     printf("  tempOffset: %f\n\n", lastStoredData.tempOffset);
 }
 
-void printWearDistribution(CalibrationStorage& storage) {
-    printf("--- Wear Distribution ---\n");
-    printf("Sector | Erases\n");
-    printf("-------|--------\n");
-    for (uint32_t i = 0; i < NumSectors; i++) {
-        uint16_t eraseCount;
-        storage.getSectorEraseCount(StartSector + i, &eraseCount);
-        printf("  %4u |  %5u\n", (uint32_t) (StartSector + i), eraseCount);
+void printSectorSummaries(CalibrationStorage& storage) {
+    printf("--- Sector Summaries ---\n");
+    printf("Sector | Newest sequence | Next free page\n");
+    printf("-------|-----------------|---------------\n");
+    for (size_t i = 0; i < NumSectors; i++) {
+        const SectorSummary& summary = storage.sectors[i];
+        if (summary.hasRecords) {
+            printf("  %4zu | %15u | %14zu\n", StartSector + i,
+                summary.newestSequence, summary.nextFreePage);
+        } else {
+            printf("  %4zu | %15s | %14zu\n", StartSector + i, "none",
+                summary.nextFreePage);
+        }
     }
 }
 
@@ -106,7 +116,7 @@ int main() {
         return EXIT_FAILURE;
     }
     runPowerCycleExample(flashDriver);
-    printWearDistribution(storage);
+    printSectorSummaries(storage);
 
     printf("\n=== Example Complete ===\n");
 

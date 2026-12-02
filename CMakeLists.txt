@@ -29,8 +29,8 @@ target_link_libraries(storage-examples PRIVATE tread)
 enable_testing()
 
 # Unity test framework (vendored)
-add_library(unity STATIC test/lib/unity/unity.c)
-target_include_directories(unity PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/test/lib/unity)
+add_library(unity STATIC test/lib/unity/src/unity.c)
+target_include_directories(unity PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/test/lib/unity/src)
 
 add_executable(test_tread
     test/all-tests.cpp

@@ -4,3 +4,9 @@
 [submodule "drivers/daisy/lib/libDaisy"]
 	path = drivers/daisy/lib/libDaisy
 	url = https://github.com/electro-smith/libDaisy.git
+[submodule "test/lib/on-device-testing"]
+	path = test/lib/on-device-testing
+	url = https://github.com/lichen-community-systems/on-device-testing.git
+[submodule "test/lib/unity"]
+	path = test/lib/unity
+	url = https://github.com/ThrowTheSwitch/Unity.git
