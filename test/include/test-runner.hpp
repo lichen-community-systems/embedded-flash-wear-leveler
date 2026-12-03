@@ -11,6 +11,7 @@
 // Host tests need more memory than the hardware test runners have.
 #ifndef TEST_FLASH_DRIVER
 #include "host-tests.hpp"
+#include "grouped-sector-driver-tests.hpp"
 #endif
 
 inline void runAllTests() {
@@ -21,5 +22,6 @@ inline void runAllTests() {
 
 #ifndef TEST_FLASH_DRIVER
     runHostTests();
+    runGroupedSectorDriverTests();
 #endif
 }

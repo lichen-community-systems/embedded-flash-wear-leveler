@@ -8,7 +8,7 @@ Sector selection is implemented as a template parameter, allowing alternative im
 
 ## Design Constraints
 
-* The maximum data size that can be stored is the sector size of the flash memory minus 20 bytes for the record header. For example, for flash memory that has 4KB sectors, the size of stored data can be no larger than 4076 bytes.
+* The maximum data size that can be stored is the sector size of the flash memory minus 20 bytes for the record header. For example, for flash memory that has 4KB sectors, the size of stored data can be no larger than 4076 bytes. To store larger data, group sectors as described in [Storing Data Larger Than a Sector](#storing-data-larger-than-a-sector).
 * By extension, this means that data cannot span multiple sectors.
 * A partition must span at least two sectors.
 * Bad block management has not been implemented yet. If a sector wears out, write() returns VerifyFailed and the previous record remains current. Worn sectors will not be avoided in later writes.
@@ -112,6 +112,30 @@ Status status = calibrationStorage.init(&flash);
 If a call to `init()` fails, for example because the driver could not read the flash, attempts to read or write will return `NotInitialized` until `init()` succeeds.
 
 The final template parameter specifies the sector selector. It defaults to `RoundRobinSelector`.
+
+## Storing Data Larger Than a Sector
+
+`GroupedSectorFlashDriver` wraps a driver and presents each group of sectors as one. With it, records can be up to the group's size minus 20 bytes for the header. The class' template parameters take the wrapped driver type and the number of sectors in each group. `LeveledStorage` numbers sectors in groups. With groups of eight 4 KB sectors, sector 2 starts at address 65536.
+
+```cpp
+#include "tread.hpp"
+#include "grouped-sector-flash-driver.hpp"
+
+using namespace Tread;
+
+using GroupedFlashDriver = GroupedSectorFlashDriver<MyFlashDriver, 8>;
+
+MyFlashDriver flash;
+flash.init();
+GroupedFlashDriver groupedFlash;
+groupedFlash.init(&flash);
+
+// Level across 2 groups of 32 KB. Record can contain up to 32748 bytes.
+LeveledStorage<GroupedFlashDriver, 0, 2> largeStorage;
+Status status = largeStorage.init(&groupedFlash);
+```
+
+Erasing a group erases all sectors within it.
 
 ## Reading and Writing to Leveled Storage
 

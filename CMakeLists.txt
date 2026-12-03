@@ -38,6 +38,7 @@ add_executable(test_tread
 
 target_include_directories(test_tread PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/examples
+    ${CMAKE_CURRENT_SOURCE_DIR}/drivers/grouped-sector
     ${CMAKE_CURRENT_SOURCE_DIR}/drivers/mock
     ${CMAKE_CURRENT_SOURCE_DIR}/test/include
 )
