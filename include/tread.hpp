@@ -311,6 +311,11 @@ struct LevelingState {
     bool hasActiveRecord = false;
 
     /**
+     * @brief Whether a newer record was stored but is corrupted.
+     */
+    bool hasDamagedNewerRecord = false;
+
+    /**
      * @brief The sector containing the active record.
      */
     size_t activeSector = 0;
@@ -785,6 +790,7 @@ struct LeveledStorage {
                 return Status::Success;
             }
 
+            this->state.hasDamagedNewerRecord = true;
             hasBound = true;
             bound = candidate.header.sequence;
         }
@@ -1209,6 +1215,7 @@ struct LeveledStorage {
         summary.newestSequence = header.sequence;
 
         this->setActiveRecord(sector, page, header);
+        this->state.hasDamagedNewerRecord = false;
         this->state.writeCount++;
     }
 };

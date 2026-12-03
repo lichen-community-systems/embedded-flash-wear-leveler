@@ -204,6 +204,90 @@ void testFailedWriteClearsSummaryOfErasedSector(void) {
     TEST_ASSERT_FALSE(storage.summaryOf(target).hasRecords);
 }
 
+void testHasNoDamagedNewerRecordWhenEveryRecordIsIntact(void) {
+    TestFlashDriver driver;
+    initTestFlashDriver(driver);
+    PlainStorage storage;
+    TEST_ASSERT_TRUE(storage.init(&driver) == Status::Success);
+    uint8_t first[10] = {1};
+    uint8_t second[10] = {2};
+    TEST_ASSERT_TRUE(storage.write(first, sizeof(first)) == Status::Success);
+    TEST_ASSERT_TRUE(storage.write(second, sizeof(second)) == Status::Success);
+
+    PlainStorage restarted;
+    TEST_ASSERT_TRUE(restarted.init(&driver) == Status::Success);
+
+    TEST_ASSERT_FALSE(restarted.state.hasDamagedNewerRecord);
+}
+
+static void writeRecordThenTearTheNext(FaultyDriver& driver) {
+    FaultyStorage beforePowerLoss;
+    TEST_ASSERT_TRUE(beforePowerLoss.init(&driver) == Status::Success);
+    static uint8_t good[600];
+    fillTestData(good, sizeof(good), 1);
+    TEST_ASSERT_TRUE(beforePowerLoss.write(good, sizeof(good)) == Status::Success);
+
+    // Power is lost after the first page of the next record is programmed.
+    static uint8_t next[600];
+    fillTestData(next, sizeof(next), 99);
+    driver.failWritesAfter(1);
+    TEST_ASSERT_TRUE(beforePowerLoss.write(next, sizeof(next)) == Status::WriteError);
+    driver.writesBeforeFailure = -1;
+}
+
+void testHasDamagedNewerRecordAfterTornWrite(void) {
+    TestFlashDriver flash;
+    initTestFlashDriver(flash);
+    FaultyDriver driver;
+    driver.flash = &flash;
+    writeRecordThenTearTheNext(driver);
+
+    FaultyStorage afterPowerLoss;
+    TEST_ASSERT_TRUE(afterPowerLoss.init(&driver) == Status::Success);
+
+    TEST_ASSERT_TRUE(afterPowerLoss.state.hasActiveRecord);
+    TEST_ASSERT_TRUE(afterPowerLoss.state.hasDamagedNewerRecord);
+}
+
+void testHasDamagedNewerRecordWhenNoRecordIsIntact(void) {
+    TestFlashDriver driver;
+    initTestFlashDriver(driver);
+    PlainStorage storage;
+    TEST_ASSERT_TRUE(storage.init(&driver) == Status::Success);
+    uint8_t data[10];
+    fillTestData(data, sizeof(data), 1);
+    TEST_ASSERT_TRUE(storage.write(data, sizeof(data)) == Status::Success);
+    size_t dataAddress = storage.recordAddress(storage.state.activeSector,
+        storage.state.activePage) + PlainStorage::headerSize;
+    TEST_ASSERT_TRUE(clearTestByte(driver, dataAddress) == Status::Success);
+
+    PlainStorage restarted;
+    TEST_ASSERT_TRUE(restarted.init(&driver) == Status::Success);
+
+    TEST_ASSERT_FALSE(restarted.state.hasActiveRecord);
+    TEST_ASSERT_TRUE(restarted.state.hasDamagedNewerRecord);
+    TEST_ASSERT_TRUE(restarted.read(data, sizeof(data), nullptr)
+        == Status::NoData);
+}
+
+void testHasNoDamagedNewerRecordAfterNextWrite(void) {
+    TestFlashDriver flash;
+    initTestFlashDriver(flash);
+    FaultyDriver driver;
+    driver.flash = &flash;
+    writeRecordThenTearTheNext(driver);
+    FaultyStorage afterPowerLoss;
+    TEST_ASSERT_TRUE(afterPowerLoss.init(&driver) == Status::Success);
+
+    uint8_t third[10] = {3};
+    TEST_ASSERT_TRUE(afterPowerLoss.write(third, sizeof(third)) == Status::Success);
+
+    TEST_ASSERT_FALSE(afterPowerLoss.state.hasDamagedNewerRecord);
+    FaultyStorage afterReboot;
+    TEST_ASSERT_TRUE(afterReboot.init(&driver) == Status::Success);
+    TEST_ASSERT_FALSE(afterReboot.state.hasDamagedNewerRecord);
+}
+
 inline void runFaultToleranceTests(void) {
     RUN_TEST(testInitFallsBackAfterTornWrite);
     RUN_TEST(testWriteAfterTornWriteBecomesActive);
@@ -212,4 +296,8 @@ inline void runFaultToleranceTests(void) {
     RUN_TEST(testWriteAfterFailedInitReturnsNotInitialized);
     RUN_TEST(testWriteDetectsUnprogrammedRecord);
     RUN_TEST(testFailedWriteClearsSummaryOfErasedSector);
+    RUN_TEST(testHasNoDamagedNewerRecordWhenEveryRecordIsIntact);
+    RUN_TEST(testHasDamagedNewerRecordAfterTornWrite);
+    RUN_TEST(testHasDamagedNewerRecordWhenNoRecordIsIntact);
+    RUN_TEST(testHasNoDamagedNewerRecordAfterNextWrite);
 }

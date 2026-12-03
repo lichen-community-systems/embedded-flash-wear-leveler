@@ -24,7 +24,7 @@ If the data passed to be written is already stored in the current active record,
 
 After a record has been written, it is read back and compared with the data. If they differ, write() returns VerifyFailed and the previous record remains current.
 
-Each record contains two checksums, one for its header and another for its data. These are calculated when the record is written. When a `LeveledStorage` instance is initialized, it scans the partition and chooses the newest record whose checksums match. If the checksums differ, the record was not written completely or was corrupted. If power is lost while a record is being written, the library uses the previous record instead. The library will never erase a sector that contains the current record.
+Each record contains two checksums, one for its header and another for its data. These are calculated when the record is written. When a `LeveledStorage` instance is initialized, it scans the partition and chooses the newest record whose checksums match. If the checksums differ, the record was not written completely or was corrupted. If power is lost while a record is being written, the library uses the previous record instead. Check `state.hasDamagedNewerRecord` to determine if the library skipped a newer record because of data corruption. The library will never erase a sector that contains the current record.
 
 ## Quick Start
 
