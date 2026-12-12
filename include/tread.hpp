@@ -497,8 +497,8 @@ struct LeveledStorage {
             return Status::BufferTooSmall;
         }
 
-        size_t address = this->recordAddress(this->state.activeSector,
-            this->state.activePage) + headerSize;
+        size_t address = this->dataAddress(this->state.activeSector,
+            this->state.activePage);
 
         Status status = this->driver->read(address, data, length);
         if (status != Status::Success) {
@@ -555,6 +555,17 @@ struct LeveledStorage {
      */
     size_t recordAddress(size_t sector, size_t page) const {
         return this->sectorToAddress(sector) + page * pageSize;
+    }
+
+    /**
+     * @brief Calculates the address of a record's data.
+     *
+     * @param sector the index of the sector that contains the record
+     * @param page the index of the page where the record starts
+     * @return the address on the flash device of the first byte after the record's header
+     */
+    size_t dataAddress(size_t sector, size_t page) const {
+        return this->recordAddress(sector, page) + headerSize;
     }
 
     /**
@@ -845,7 +856,7 @@ struct LeveledStorage {
      */
     Status checksumPayload(size_t sector, size_t page, size_t length,
         uint32_t* checksum) const {
-        size_t payloadAddress = this->recordAddress(sector, page) + headerSize;
+        size_t payloadAddress = this->dataAddress(sector, page);
         uint32_t crc = 0;
 
         auto addToChecksum = [&crc](const uint8_t* chunk, size_t, size_t chunkLength) {
@@ -893,8 +904,8 @@ struct LeveledStorage {
             return Status::Success;
         }
 
-        size_t address = this->recordAddress(this->state.activeSector,
-            this->state.activePage) + headerSize;
+        size_t address = this->dataAddress(this->state.activeSector,
+            this->state.activePage);
 
         return this->matchesFlash(address, data, size, result);
     }

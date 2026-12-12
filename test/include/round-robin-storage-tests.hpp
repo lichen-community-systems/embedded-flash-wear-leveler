@@ -163,8 +163,8 @@ void testRoundRobinChecksumValidation(void) {
     status = storage.write(data, sizeof(data));
     TEST_ASSERT_TRUE(status == Status::Success);
 
-    size_t payloadAddress = storage.recordAddress(storage.state.activeSector,
-        storage.state.activePage) + RoundRobin2::headerSize;
+    size_t payloadAddress = storage.dataAddress(storage.state.activeSector,
+        storage.state.activePage);
     TEST_ASSERT_TRUE(clearTestByte(driver, payloadAddress + 10)
         == Status::Success);
 
@@ -394,6 +394,25 @@ void testRoundRobinReinitAfterEraseClearsState(void) {
     }
 }
 
+void testRoundRobinDataAddressLocatesTheActiveRecordsData(void) {
+    TestFlashDriver driver;
+    initTestFlashDriver(driver);
+    RoundRobin2 storage;
+    TEST_ASSERT_TRUE(storage.init(&driver) == Status::Success);
+    uint8_t first[10] = {1};
+    TEST_ASSERT_TRUE(storage.write(first, sizeof(first)) == Status::Success);
+    uint8_t second[10] = {2, 3, 4};
+    TEST_ASSERT_TRUE(storage.write(second, sizeof(second)) == Status::Success);
+
+    size_t address = storage.dataAddress(storage.state.activeSector,
+        storage.state.activePage);
+
+    uint8_t stored[10];
+    TEST_ASSERT_TRUE(driver.read(address, stored, sizeof(stored))
+        == Status::Success);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(second, stored, sizeof(second));
+}
+
 inline void runRoundRobinTests(void) {
     RUN_TEST(testRoundRobinInitValid);
     RUN_TEST(testRoundRobinWriteRead);
@@ -413,4 +432,5 @@ inline void runRoundRobinTests(void) {
     RUN_TEST(testRoundRobinLargeRecordUsesThreeDriverWrites);
     RUN_TEST(testRoundRobinWriteFromConstantData);
     RUN_TEST(testRoundRobinReinitAfterEraseClearsState);
+    RUN_TEST(testRoundRobinDataAddressLocatesTheActiveRecordsData);
 }

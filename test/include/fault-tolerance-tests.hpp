@@ -257,8 +257,8 @@ void testHasDamagedNewerRecordWhenNoRecordIsIntact(void) {
     uint8_t data[10];
     fillTestData(data, sizeof(data), 1);
     TEST_ASSERT_TRUE(storage.write(data, sizeof(data)) == Status::Success);
-    size_t dataAddress = storage.recordAddress(storage.state.activeSector,
-        storage.state.activePage) + PlainStorage::headerSize;
+    size_t dataAddress = storage.dataAddress(storage.state.activeSector,
+        storage.state.activePage);
     TEST_ASSERT_TRUE(clearTestByte(driver, dataAddress) == Status::Success);
 
     PlainStorage restarted;
